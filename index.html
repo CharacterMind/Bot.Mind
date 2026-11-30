@@ -442,9 +442,16 @@ if(hiddenRecents().includes(Number(i))){localStorage.setItem(HIDDEN_RECENTS_KEY,
 $('poppyPhotoButton').hidden=true;
 if(!history[i]){history[i]=[{from:'bot',text:characters[i].greeting||'Hello!'}];ensureDate(i)}else if(!chatDates[i]){ensureDate(i)}
 $('message').placeholder='Message '+(characters[i].name==='Poppy Playtime'?'Poppy':characters[i].name)+'...';
-$('chatname').textContent=characters[i].name;
-$('chatname').removeAttribute('aria-label');
+$('chatname').replaceChildren();
 $('chatname').style.cursor='';
+if(characters[i].name==='Poppy Playtime'){
+ $('chatname').setAttribute('aria-label',characters[i].name);
+ appendPoppyText($('chatname'),characters[i].name);
+ $('chatname').style.cursor='pointer';
+}else{
+ $('chatname').textContent=characters[i].name;
+ $('chatname').removeAttribute('aria-label');
+}
 $('chatavatar').hidden=!characters[i].image;
 if(characters[i].image)$('chatavatar').src=characters[i].image;
 renderMessages();
