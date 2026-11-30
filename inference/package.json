@@ -1,0 +1,9 @@
+{
+  "name": "botmind-cpu-inference",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@huggingface/transformers": "3.8.1"
+  }
+}
