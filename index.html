@@ -429,6 +429,11 @@ if(hiddenRecents().includes(Number(i))){localStorage.setItem(HIDDEN_RECENTS_KEY,
 $('poppyPhotoButton').hidden=true;
 if(!history[i]){history[i]=[{from:'bot',text:characters[i].greeting||'Hello!'}];ensureDate(i)}else if(!chatDates[i]){ensureDate(i)}
 $('chatname').textContent=characters[i].name;
+if(characters[i].name==='Poppy Playtime'){
+ $('chatname').setAttribute('aria-label',characters[i].name);
+ $('chatname').style.cursor='pointer';
+ appendPoppyText($('chatname'),characters[i].name);
+}else{$('chatname').removeAttribute('aria-label');$('chatname').style.cursor=''}
 $('chatavatar').hidden=!characters[i].image;
 if(characters[i].image)$('chatavatar').src=characters[i].image;
 renderMessages();
@@ -443,6 +448,7 @@ function shufflePoppyLetters(){
  });
 }
 document.addEventListener('pointerdown',shufflePoppyLetters,{passive:true});
+$('chatname').addEventListener('click',()=>{if(characters[current]?.name==='Poppy Playtime')shufflePoppyLetters()});
 function appendPoppyText(target,text){
  for(const ch of text){
   if(/\s/.test(ch)){target.append(document.createTextNode(ch));continue}
