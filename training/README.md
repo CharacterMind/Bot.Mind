@@ -24,3 +24,18 @@ The adapter is **not a standalone model**. Each adapter must be loaded with its 
 Run `node --check server.js`, `node --test tests/*.test.js`, and `python -m py_compile training/train_colab.py`. GitHub Actions runs these checks on pushes. The backend tests use a mock inference server and **do not prove that a trained model works**. Model training and inference must be evaluated separately.
 
 Never commit secrets, private chat histories, or downloaded model weights to GitHub.
+
+## Zero-cost inference architecture under consideration
+
+The preferred no-billing option is **browser-local inference** using Transformers.js and a compatible quantized ONNX model. The Node backend remains responsible for routing, characters, and future persistent storage; the user's device executes AI inference. This requires CPU/GPU, RAM, model downloads, and a supported browser. No option eliminates computation entirely.
+
+**Not yet implemented or verified:** browser-local inference, trained Opas/Opes weights, model quality, and real-world device performance. Do not label the models as trained or the AI as online until tested. A trained PyTorch LoRA adapter cannot be loaded directly into Transformers.js: merge or convert to compatible ONNX and quantize first, then verify model availability and tokenizer compatibility. The current site reports unavailable when its inference endpoint is not configured; it does not generate scripted replies.
+
+Potential development sequence:
+1. Test an existing small quantized ONNX instruct model in a separate browser demo, with CPU/WASM fallback.
+2. Benchmark load time, RAM, generation speed, and browser compatibility on mobile.
+3. Fine-tune Opas and Opes only when a free GPU runtime is actually available.
+4. Convert each trained model to browser-compatible weights and integrate with the chat UI.
+5. Keep accurate token counts from the tokenizer, and display unavailable when exact counts cannot be measured.
+
+Never promise unlimited, 24/7, or zero-compute AI.
