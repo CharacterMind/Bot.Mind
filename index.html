@@ -125,6 +125,12 @@ form button{flex-shrink:0}
 
 #conversation .chat-controls{margin:5px 0 8px}
 @media(max-width:380px){#conversation #sendform{gap:8px}#conversation #sendform .send-arrow{flex-basis:50px;width:50px;height:50px}#conversation #sendform #message{min-height:52px;padding:12px 15px}}
+
+.message-action-overlay{position:fixed;inset:0;z-index:1000;background:#000b;display:flex;flex-direction:column;justify-content:flex-end;padding:16px 18px max(22px,env(safe-area-inset-bottom));gap:14px}
+.message-action-sheet{background:#232326;border-radius:22px;overflow:hidden;max-height:70vh;overflow-y:auto}
+.message-action-sheet button{display:block;width:100%;background:transparent;border:0;border-bottom:1px solid #47474a;color:#f8f8f8;text-align:left;padding:18px 22px;font-size:17px}
+.message-action-sheet button:last-child{border-bottom:0}
+.message-action-close{width:100%;border:0;border-radius:24px;background:#373739;color:white;padding:17px;font-size:17px}
 </style>
 </head>
 <body>
@@ -495,11 +501,43 @@ function makeBotMessage(m,isPoppy){
  fill(words.length);
  return {wrapper,fill,words};
 }
+// Long-press message actions, available for user messages and character replies.
+let messageHoldTimer=null;
+function showMessageActions(index){
+ const items=history[current]||[],message=items[index];if(!message||message.from==='system')return;
+ document.getElementById('messageActionOverlay')?.remove();
+ const overlay=document.createElement('div');overlay.id='messageActionOverlay';overlay.className='message-action-overlay';
+ const sheet=document.createElement('div');sheet.className='message-action-sheet';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-label','Message actions');
+ const close=()=>overlay.remove();
+ overlay.onclick=e=>{if(e.target===overlay)close()};
+ const add=(icon,label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=icon+'   '+label;b.onclick=async()=>{close();await fn()};sheet.append(b)};
+ add('▣','Copy',async()=>{try{await navigator.clipboard.writeText(message.text)}catch{const t=document.createElement('textarea');t.value=message.text;document.body.append(t);t.select();document.execCommand('copy');t.remove()}});
+ add('⑂','New chat from here',()=>{const branch=items.slice(0,index+1).map(m=>({...m}));const existing=JSON.parse(localStorage.getItem('bm_chat_branches')||'{}');const id='branch_'+Date.now();existing[id]={characterIndex:current,messages:branch};localStorage.setItem('bm_chat_branches',JSON.stringify(existing));alert('Chat branch saved on this device. Switching between branches will be added separately.');});
+ add('↻','Rewind to here',()=>{if(!confirm('Remove all messages after this one?'))return;history[current]=items.slice(0,index+1);persist();renderMessages()});
+ add('✎','Edit',()=>{const updated=prompt('Edit message',message.text);if(updated===null||!updated.trim())return;message.text=updated.trim();persist();renderMessages()});
+ add('♧',message.pinned?'Unpin':'Pin',()=>{message.pinned=!message.pinned;persist();renderMessages()});
+ add('⊖','Remove',()=>{if(!confirm('Remove this message?'))return;items.splice(index,1);persist();renderMessages()});
+ const closeButton=document.createElement('button');closeButton.type='button';closeButton.className='message-action-close';closeButton.textContent='Close';closeButton.onclick=close;
+ overlay.append(sheet,closeButton);document.body.append(overlay);
+}
+function bindMessageHold(element,index){
+ let startX=0,startY=0,suppress=false;
+ element.addEventListener('pointerdown',e=>{
+  if(e.button!==0||e.target.closest('button'))return;
+  startX=e.clientX;startY=e.clientY;suppress=false;
+  clearTimeout(messageHoldTimer);
+  messageHoldTimer=setTimeout(()=>{suppress=true;showMessageActions(index)},550);
+ });
+ element.addEventListener('pointermove',e=>{if(Math.abs(e.clientX-startX)>14||Math.abs(e.clientY-startY)>14)clearTimeout(messageHoldTimer)});
+ ['pointerup','pointercancel','pointerleave'].forEach(type=>element.addEventListener(type,()=>clearTimeout(messageHoldTimer)));
+ element.addEventListener('contextmenu',e=>{e.preventDefault();clearTimeout(messageHoldTimer);showMessageActions(index)});
+ element.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();suppress=false}},true);
+}
 function renderMessages(){
  $('messages').replaceChildren();
- (history[current]||[]).forEach(m=>{
-  if(m.from==='me'){const d=document.createElement('div');d.className='bubble mine';d.textContent=m.text;$('messages').append(d)}
-  else if(m.from==='system'){const d=document.createElement('div');d.className='muted';d.textContent=m.text;if(m.retry){const retry=document.createElement('button');retry.type='button';retry.textContent='Retry AI reply';retry.style.cssText='display:block;margin-top:10px;padding:9px 14px;background:#7d4bd4;color:white;border:0;border-radius:10px';retry.onclick=()=>{if(current===null)return;const h=history[current];const last=h.findLastIndex(x=>x.from==='me');if(last<0)return;const original=h[last].text;h.splice(last);persist();renderMessages();$('message').value=original;$('sendform').requestSubmit()};d.append(retry)}$('messages').append(d)}else{const v=makeBotMessage(m,characters[current]?.name==='Poppy Playtime');if(Number.isFinite(m.tokens))v.wrapper.querySelector('.token-count').textContent=m.tokens+' output tokens · exact';else v.wrapper.querySelector('.token-count').textContent='';$('messages').append(v.wrapper)}
+ (history[current]||[]).forEach((m,index)=>{
+  if(m.from==='me'){const d=document.createElement('div');d.className='bubble mine';d.textContent=m.text;if(m.pinned)d.title='Pinned message';bindMessageHold(d,index);$('messages').append(d)}
+  else if(m.from==='system'){const d=document.createElement('div');d.className='muted';d.textContent=m.text;if(m.retry){const retry=document.createElement('button');retry.type='button';retry.textContent='Retry AI reply';retry.style.cssText='display:block;margin-top:10px;padding:9px 14px;background:#7d4bd4;color:white;border:0;border-radius:10px';retry.onclick=()=>{if(current===null)return;const h=history[current];const last=h.findLastIndex(x=>x.from==='me');if(last<0)return;const original=h[last].text;h.splice(last);persist();renderMessages();$('message').value=original;$('sendform').requestSubmit()};d.append(retry)}$('messages').append(d)}else{const v=makeBotMessage(m,characters[current]?.name==='Poppy Playtime');if(Number.isFinite(m.tokens))v.wrapper.querySelector('.token-count').textContent=m.tokens+' output tokens · exact';else v.wrapper.querySelector('.token-count').textContent='';bindMessageHold(v.wrapper.querySelector('.bubble'),index);if(m.pinned)v.wrapper.title='Pinned message';$('messages').append(v.wrapper)}
  });
 }
 async function animateReply(message,characterIndex){
