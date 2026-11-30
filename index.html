@@ -102,6 +102,7 @@ form button{flex-shrink:0}
 .chat-menu .menu-title{font-size:13px;color:#b8b1c3;padding:10px 14px 4px}
 .chat-menu .menu-back{color:#bb8cff}
 .chat-menu .menu-check{color:#bb8cff;font-size:18px}
+#loginGate{position:fixed;inset:0;z-index:200;background:radial-gradient(ellipse at 50% 20%,#220d39 0%,#0e0c13 62%,#08080b 100%);display:flex;align-items:center;justify-content:center;padding:22px}#loginGate .login-card{width:min(100%,460px);border:1px solid #393044;background:#1b191f;border-radius:25px;padding:45px 26px;text-align:center;box-shadow:0 20px 75px #0008}#loginGate .login-brand{font-size:18px;font-weight:700;color:#cbb6f4}#loginGate h1{font-size:clamp(38px,9vw,56px);line-height:1.1;margin:40px 0 18px;letter-spacing:-1.5px}#loginGate h1 em{font-style:normal;color:#c6a8ff}#loginGate p{color:#a6a1ad;font-size:17px;margin-bottom:35px}#loginGate .login-status{font-size:13px;margin-top:20px;color:#d5c4ec}#loginGoogleButton{display:flex;justify-content:center;min-height:44px}#loginGate .login-note{font-size:12px;margin:24px 0 0;color:#8b8595}
 </style>
 </head>
 <body>
@@ -117,6 +118,7 @@ form button{flex-shrink:0}
 <input id="sideSearch" class="side-search" placeholder="⌕  Search chats" aria-label="Search recent chats">
 <div id="sideCharacters"></div>
 </aside>
+<div id="loginGate"><div class="login-card"><div class="login-brand">✦ &nbsp; Bot.Mind</div><h1>Bring any<br><em>character</em><br>to life.</h1><p>Create and chat with AI characters.</p><div id="loginGoogleButton"></div><div id="loginStatus" class="login-status">Checking Google sign-in…</div><div class="login-note">Sign in with Google to continue.</div></div></div>
 <main class="app">
 <div class="topbar"><button id="menuToggle" class="menu-toggle" aria-label="Open menu">☰</button><strong>Bot.Mind</strong><button id="profileButton" class="profile-button" aria-label="Account menu">👤</button></div>
 <div id="accountMenu" class="account-menu" hidden><div class="account-label">Guest · Free Plan</div><button id="accountSignIn">Sign in with Google</button><button id="accountSettings">Settings</button><button id="accountUsage">Usage</button></div>
@@ -619,6 +621,29 @@ $('profileButton').onclick=()=>{$('accountMenu').hidden=!$('accountMenu').hidden
 $('accountUsage').onclick=()=>openModal('Usage');
 $('accountSettings').onclick=()=>openModal('Settings');
 let signedInUser=null,googleClientId='';
+async function acceptGoogleCredential(credential){
+ const res=await fetch('/api/auth/google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential})});
+ const body=await res.json();
+ if(!res.ok)throw Error(body.error||'Google sign-in failed');
+ await refreshGoogleAccount();
+}
+async function renderLoginGate(){
+ const gate=$('loginGate'),status=$('loginStatus'),button=$('loginGoogleButton');
+ gate.hidden=!!signedInUser;
+ if(signedInUser)return;
+ if(!googleClientId){status.textContent='Google sign-in is not configured on this website yet.';return}
+ try{
+  await loadGoogleIdentity();
+  button.replaceChildren();
+  google.accounts.id.initialize({client_id:googleClientId,callback:async response=>{
+   try{status.textContent='Signing in…';await acceptGoogleCredential(response.credential)}
+   catch(err){status.textContent=err.message||'Unable to sign in'}
+  }});
+  google.accounts.id.renderButton(button,{theme:'filled_blue',size:'large',shape:'rectangular',text:'continue_with',width:290});
+  status.textContent='';
+ }catch(err){status.textContent=err.message||'Google sign-in unavailable'}
+}
+
 async function refreshGoogleAccount(){
  try{
   const [cfg,me]=await Promise.all([fetch('/api/auth/config').then(r=>r.json()),fetch('/api/auth/me').then(r=>r.json())]);
@@ -626,7 +651,8 @@ async function refreshGoogleAccount(){
   if(current!==null)$('ownerEdit').hidden=!ownerCanEdit(current);
   $('accountMenu').querySelector('.account-label').textContent=signedInUser?(signedInUser.name+' · Free Plan'):'Guest · Free Plan';
   $('accountSignIn').textContent=signedInUser?'Sign out':'Sign in with Google';
- }catch{}
+  await renderLoginGate();
+ }catch{ $('loginStatus').textContent='Unable to contact the sign-in service. Please refresh.'; }
 }
 function loadGoogleIdentity(){
  return new Promise((resolve,reject)=>{
@@ -648,9 +674,7 @@ $('accountSignIn').onclick=async()=>{
   panel.style.cssText='padding:12px;background:#24242b;border:1px solid #444;border-radius:12px;margin:10px 0';
   $('accountMenu').append(panel);
   google.accounts.id.initialize({client_id:googleClientId,callback:async response=>{
-   const res=await fetch('/api/auth/google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential:response.credential})});
-   if(!res.ok){const body=await res.json();alert(body.error||'Sign-in failed');return}
-   panel.remove();await refreshGoogleAccount();
+   try{await acceptGoogleCredential(response.credential);panel.remove()}catch(err){alert(err.message||'Sign-in failed')}
   }});
   google.accounts.id.renderButton(panel,{theme:'filled_black',size:'large',width:245});
  }catch(err){alert(err.message||'Google sign-in unavailable')}
