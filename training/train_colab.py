@@ -1,9 +1,10 @@
 # Bot.Mind free Colab starter: run in a Google Colab GPU runtime (when available).
 # This fine-tunes an EXISTING open model; it does not train a foundation model from scratch.
 # Free Colab GPU access is limited and not guaranteed.
-!pip -q install "transformers>=4.45,<5" "datasets>=3,<5" "peft>=0.13,<1" "accelerate>=1,<2" safetensors
+import subprocess, sys
+subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "transformers>=4.45,<5", "datasets>=3,<5", "peft>=0.13,<1", "accelerate>=1,<2", "safetensors"])
 
-import json, os, torch
+import json, os, torch, shutil
 from google.colab import files
 from datasets import Dataset
 from transformers import AutoTokenizer, AutoModelForCausalLM, Trainer, TrainingArguments, DataCollatorForLanguageModeling
@@ -31,5 +32,5 @@ trainer = Trainer(model=model,args=args,train_dataset=ds,data_collator=DataColla
 trainer.train()
 model.save_pretrained("/content/botmind-poppy-adapter")
 tokenizer.save_pretrained("/content/botmind-poppy-adapter")
-!cd /content && zip -qr botmind-poppy-adapter.zip botmind-poppy-adapter
+shutil.make_archive("/content/botmind-poppy-adapter", "zip", "/content", "botmind-poppy-adapter")
 files.download("/content/botmind-poppy-adapter.zip")
