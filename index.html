@@ -184,9 +184,7 @@ form button{flex-shrink:0}
 
 <section id="conversation" hidden>
 <div class="chat-heading"><img id="chatavatar" class="avatar" alt="Character portrait" hidden><h1 id="chatname"></h1><button id="ownerEdit" type="button" hidden style="padding:9px;border-radius:10px;background:#393045;color:white;border:1px solid #675878">✎</button><button id="poppyPhotoButton" type="button" style="margin-left:auto;background:#292530;color:#c5a5f8;border:1px solid #554569;border-radius:10px;padding:7px 10px" hidden>Set Poppy photo</button><input id="poppyPhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>
-<select id="modelTier" hidden aria-label="Selected AI model"><option value="opas">Opas</option><option value="opes">Opes</option></select><div id="aiMemorySettings" class="usage-panel" style="padding:14px;margin-top:12px" hidden><strong>AI memory settings</strong><p class="muted" style="font-size:12px">Choose which local AI model can load. This is a memory preference, not a guaranteed RAM cap. Your full saved conversation history is preserved; model context is limited by the model and device.</p>
-<div class="field"><label for="ramBudget">Device memory preference</label><select id="ramBudget" style="width:100%;padding:11px;background:#292929;color:white;border:1px solid #444;border-radius:10px"><option value="1024">Conservative · Opas only</option><option value="2048">Balanced · Opas only</option><option value="4096">Extended · Allow Opes</option></select></div>
-<p id="localUsageStatus" class="muted" style="font-size:12px"></p><button id="unloadModel" type="button" class="usage-nav">Unload AI model from memory</button></div><div id="messages"></div>
+<select id="modelTier" hidden aria-label="Selected AI model"><option value="opas">Opas</option><option value="opes">Opes</option></select><div id="messages"></div>
 <form id="sendform">
 <input id="message" placeholder="Message" autocomplete="off">
 <button class="primary">Send</button>
@@ -468,7 +466,7 @@ function makeBotMessage(m,isPoppy){
    if(isPoppy)appendPoppyText(bubble,words[j]);
    else bubble.append(document.createTextNode(words[j]));
   }
-  count.textContent='Token count unavailable';
+  count.textContent=Number.isFinite(m.tokens)?m.tokens+' output tokens · tokenizer':(m.text?'':'Generating…');
  }
  fill(words.length);
  return {wrapper,fill,words};
@@ -477,7 +475,7 @@ function renderMessages(){
  $('messages').replaceChildren();
  (history[current]||[]).forEach(m=>{
   if(m.from==='me'){const d=document.createElement('div');d.className='bubble mine';d.textContent=m.text;$('messages').append(d)}
-  else if(m.from==='system'){const d=document.createElement('div');d.className='muted';d.textContent=m.text;$('messages').append(d)}else{const v=makeBotMessage(m,characters[current]?.name==='Poppy Playtime');if(Number.isFinite(m.tokens))v.wrapper.querySelector('.token-count').textContent=m.tokens+' output tokens · exact';else v.wrapper.querySelector('.token-count').textContent='Token count unavailable';$('messages').append(v.wrapper)}
+  else if(m.from==='system'){const d=document.createElement('div');d.className='muted';d.textContent=m.text;$('messages').append(d)}else{const v=makeBotMessage(m,characters[current]?.name==='Poppy Playtime');if(Number.isFinite(m.tokens))v.wrapper.querySelector('.token-count').textContent=m.tokens+' output tokens · exact';else v.wrapper.querySelector('.token-count').textContent='';$('messages').append(v.wrapper)}
  });
 }
 async function animateReply(message,characterIndex){
@@ -555,21 +553,6 @@ document.querySelectorAll('[data-effort]').forEach(el=>el.onclick=()=>{chatPrefs
 document.addEventListener('pointerdown',event=>{if(!$('chatControls').contains(event.target))closeChatMenu()});
 refreshChatControls();
 const RESOURCE_KEY='bm_local_resources_v1';
-function getResourceSettings(){
- let stored={};try{stored=JSON.parse(localStorage.getItem(RESOURCE_KEY))||{}}catch{}
- const ramBudget=Number(stored.ramBudget);
- return {ramBudget:[1024,2048,4096].includes(ramBudget)?ramBudget:2048};
-}
-$('ramBudget').value=String(getResourceSettings().ramBudget);
-$('ramBudget').addEventListener('change',()=>{
- localStorage.setItem(RESOURCE_KEY,JSON.stringify({ramBudget:Number($('ramBudget').value)}));
-});
-$('localUsageStatus').textContent='Conversation history is not limited by this setting. Existing Free Tier usage rules are unchanged.';
-$('unloadModel').onclick=()=>{
- if(loadingPromise){alert('Wait for model loading to finish first.');return}
- localGenerator=null;loadedTier=null;
- $('localUsageStatus').textContent='Model reference released. Browser memory reclamation may take time.';
-};
 const LOCAL_MODELS={
  opas:'onnx-community/Qwen2.5-0.5B-Instruct',
  opes:'onnx-community/Qwen2.5-1.5B-Instruct'
@@ -600,11 +583,9 @@ $('sendform').onsubmit=async e=>{
  const text=$('message').value.trim();
  if(!text||current===null)return;
  const idx=current,character=characters[idx],tier=chatPrefs.model,mode=chatPrefs.mode,effort=chatPrefs.effort;
- const settings=getResourceSettings();
  // Keep all conversation messages saved; the model only sees the most recent
  // portion that can fit its finite context window.
  const past=(history[idx]||[]).slice(-20);
- if(tier==='opes'&&settings.ramBudget<4096){alert('Opes requires the Extended memory preference. Change it in AI memory settings, or select Opas.');return}
  history[idx].push({from:'me',text});
  ensureDate(idx);$('message').value='';persist();renderMessages();
  const button=$('sendform').querySelector('button');button.disabled=true;
@@ -631,9 +612,13 @@ $('sendform').onsubmit=async e=>{
   if(current===idx&&view.wrapper.isConnected)updateLiveBubble(view,generated,idx);
   // Use the exact tokenizer, not a words-to-tokens estimate.
   let tokenCount=null;
-  try{const tokens=generator.tokenizer.encode(generated,{add_special_tokens:false});tokenCount=tokens.length}catch{}
-  if(view.wrapper.isConnected)status.textContent=tokenCount===null?'Token count unavailable':tokenCount+' output tokens · tokenizer';
-  history[idx].push({from:'bot',text:generated,tokens:tokenCount});
+  try{
+   const encoded=await generator.tokenizer.encode(generated,{add_special_tokens:false});
+   if(Array.isArray(encoded)||ArrayBuffer.isView(encoded))tokenCount=encoded.length;
+   else if(encoded?.input_ids)tokenCount=encoded.input_ids.length;
+  }catch(err){console.warn('Tokenizer counting failed',err)}
+  if(view.wrapper.isConnected)status.textContent=Number.isFinite(tokenCount)?tokenCount+' output tokens · tokenizer':'';
+  history[idx].push({from:'bot',text:generated,...(Number.isFinite(tokenCount)?{tokens:tokenCount}:{})});
   persist();
  }catch(err){
   if(view?.wrapper.isConnected)view.wrapper.remove();
@@ -649,11 +634,11 @@ $('sideClose').onclick=closeSidebar;
 $('sideSearch').oninput=()=>renderRecent($('sideCharacters'),true);
 $('sidebarBackdrop').onclick=closeSidebar;
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.side-nav [data-go]').forEach(x=>x.classList.toggle('selected',x===b));closeSidebar();page(b.dataset.go);if(b.dataset.go==='usage')refreshUsage();render()});
-function closeModal(){const settings=$('aiMemorySettings');if(settings.parentElement===$('modalContent')){$('conversation').insertBefore(settings,$('messages'));settings.hidden=true}$('modalShade').hidden=true}
+function closeModal(){$('modalShade').hidden=true}
 function openModal(kind){
  $('accountMenu').hidden=true;
  $('modalTitle').textContent=kind;
- const body=$('modalContent');if($('aiMemorySettings').parentElement===body){$('conversation').insertBefore($('aiMemorySettings'),$('messages'));$('aiMemorySettings').hidden=true}body.replaceChildren();
+ const body=$('modalContent');body.replaceChildren();
  if(kind==='Usage'){
  const panel=$('usage').querySelector('.usage-panel').cloneNode(true);
  panel.querySelector('#usagePercent').id='modalUsagePercent';
@@ -664,7 +649,7 @@ function openModal(kind){
  const note=document.createElement('p');note.className='muted';note.textContent='Free Plan · No weekly limit. Usage requires a connected AI provider; totals depend on provider reporting.';body.append(note);
  refreshUsage();
  }else if(kind==='Settings'){
- const panel=$('aiMemorySettings');panel.hidden=false;body.append(panel);
+ const p=document.createElement('p');p.className='muted';p.textContent='Memory preferences are temporarily disabled. Your existing saved conversations have not been deleted.';body.append(p);
  }else{
  const p=document.createElement('p');p.className='muted';p.textContent='This account feature is not yet available.';body.append(p);
  }
