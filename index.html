@@ -223,31 +223,24 @@ function ensureDate(i){
  if(!chatDates[i]||!Number.isFinite(chatDates[i])){chatDates[i]=Date.now();saveDates();}
 }
 function saveDates(){localStorage.setItem('bm_chat_dates',JSON.stringify(chatDates))}
-const FAV_KEY='bm_favorites_v1';
 const HIDDEN_RECENTS_KEY='bm_hidden_recents_v1';
 function hiddenRecents(){try{const a=JSON.parse(localStorage.getItem(HIDDEN_RECENTS_KEY)||'[]');return Array.isArray(a)?a:[]}catch{return []}}
 function removeFromRecents(i){const hidden=new Set(hiddenRecents());hidden.add(Number(i));localStorage.setItem(HIDDEN_RECENTS_KEY,JSON.stringify([...hidden]));renderRecent($('sideCharacters'),true);renderRecent($('chatlist'),false)}
-function getFavorites(){try{const value=JSON.parse(localStorage.getItem(FAV_KEY)||'[]');return Array.isArray(value)?value:[]}catch{return []}}
-function isFavorite(i){return getFavorites().includes(Number(i))}
-function setFavorite(i,enabled){const favorites=getFavorites().filter(x=>x!==Number(i));if(enabled)favorites.push(Number(i));localStorage.setItem(FAV_KEY,JSON.stringify(favorites));renderRecent($('sideCharacters'),true);renderRecent($('chatlist'),false)}
 function closeSideContext(){document.getElementById('sideContext')?.remove()}
 function showSideContext(row,i){
  closeSideContext();
  const menu=document.createElement('div');menu.id='sideContext';menu.className='side-context';menu.setAttribute('role','menu');
- const action=document.createElement('button');action.type='button';action.setAttribute('role','menuitem');action.textContent=isFavorite(i)?'Remove from favorites':'Add to favorites';
- action.onclick=e=>{e.stopPropagation();setFavorite(i,!isFavorite(i));closeSideContext()};
- menu.append(action);
  const remove=document.createElement('button');remove.type='button';remove.setAttribute('role','menuitem');remove.textContent='Remove from recents';remove.onclick=e=>{e.stopPropagation();removeFromRecents(i);closeSideContext()};menu.append(remove);
  document.body.append(menu);
  const rect=row.getBoundingClientRect();
  menu.style.left=Math.min(rect.left+12,window.innerWidth-220)+'px';
- menu.style.top=Math.max(8,Math.min(rect.bottom+3,window.innerHeight-115))+'px';
+ menu.style.top=Math.max(8,Math.min(rect.bottom+3,window.innerHeight-70))+'px';
 }
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#sideContext')&&!e.target.closest('.side-item'))closeSideContext()});
 function recentChats(){
  return Object.keys(history).filter(i=>Array.isArray(history[i])&&history[i].length>0&&characters[Number(i)]&&!hiddenRecents().includes(Number(i)))
  .map(i=>({i,character:characters[Number(i)],date:chatDates[i]||0}))
- .sort((a,b)=>Number(isFavorite(b.i))-Number(isFavorite(a.i))||b.date-a.date);
+ .sort((a,b)=>b.date-a.date);
 }
 function renderRecent(container,side){
  container.replaceChildren();
@@ -261,7 +254,6 @@ function renderRecent(container,side){
  const row=document.createElement('div');row.className=side?'side-item':'card';
  if(character.image){const img=document.createElement('img');img.className='avatar';img.src=character.image;img.alt='';img.onerror=()=>img.remove();row.append(img)}
  const label=document.createElement('span');label.textContent=character.name;row.append(label);
- if(isFavorite(i)){const star=document.createElement('span');star.textContent='★';star.style.cssText='margin-left:auto;color:#c49bff';star.setAttribute('aria-label','Favorite');row.append(star)}
  let holdTimer=null,held=false;
  if(side){
   row.addEventListener('contextmenu',e=>{e.preventDefault();held=true;showSideContext(row,i)});
