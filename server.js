@@ -34,9 +34,38 @@ const AI_API_KEY=process.env.AI_API_KEY||"";
 const DEFAULT_TIER="opas";
 const GOOGLE_CLIENT_ID=process.env.GOOGLE_CLIENT_ID||"";
 const OWNER_EMAIL="support.botmind@gmail.com";
-const accounts=new Map();
-function parseCookie(req,name){const m=(req.headers.cookie||"").match(new RegExp("(?:^|;\\s*)"+name+"=([a-f0-9]{64})"));return m?m[1]:null}
-function accountFor(req){const id=parseCookie(req,"bm_auth");return id?accounts.get(id):null}
+// Stateless, HMAC-authenticated cookie survives Render restarts and deploys.
+const AUTH_SECRET=process.env.BM_AUTH_SECRET||"";
+const AUTH_MAX_AGE=7*24*60*60*1000;
+const revokedTokens=new Map();
+function parseCookie(req,name){
+ const escaped=name.replace(/[.*+?^$\{\}()|[\]\\]/g,"\\$&");
+ const m=(req.headers.cookie||"").match(new RegExp("(?:^|;\\s*)"+escaped+"=([^;]+)"));
+ return m?m[1]:null;
+}
+function signSession(user){
+ if(!AUTH_SECRET)throw Error("BM_AUTH_SECRET must be configured");
+ const payload=Buffer.from(JSON.stringify({user,expires:Date.now()+AUTH_MAX_AGE})).toString("base64url");
+ const sig=crypto.createHmac("sha256",AUTH_SECRET).update(payload).digest("base64url");
+ return payload+"."+sig;
+}
+function verifySession(token){
+ if(!AUTH_SECRET||!token||token.length>4096)return null;
+ const parts=token.split(".");
+ if(parts.length!==2)return null;
+ const [payload,sig]=parts;
+ const expected=crypto.createHmac("sha256",AUTH_SECRET).update(payload).digest();
+ let actual;try{actual=Buffer.from(sig,"base64url")}catch{return null}
+ if(actual.length!==expected.length||!crypto.timingSafeEqual(actual,expected))return null;
+ try{
+  const data=JSON.parse(Buffer.from(payload,"base64url").toString("utf8"));
+  if(!data.user||!data.user.id||!Number.isFinite(data.expires)||data.expires<=Date.now())return null;
+  if(revokedTokens.has(sig))return null;
+  return data.user;
+ }catch{return null}
+}
+function accountFor(req){return verifySession(parseCookie(req,"bm_auth"))}
+setInterval(()=>{for(const [sig,expiry] of revokedTokens)if(expiry<Date.now())revokedTokens.delete(sig)},3600000).unref();
 function readJsonBody(req,res,done){
  let raw="";req.on("data",c=>{raw+=c;if(Buffer.byteLength(raw)>8192)req.destroy()});
  req.on("end",()=>{try{done(JSON.parse(raw))}catch{json(res,400,{error:"Invalid JSON"})}});
@@ -101,18 +130,19 @@ const server = http.createServer((req, res) => {
      if(!response.ok)return json(res,401,{error:"Google credential rejected"});
      const info=await response.json();
      if(info.aud!==GOOGLE_CLIENT_ID||!["accounts.google.com","https://accounts.google.com"].includes(info.iss)||Number(info.exp)*1000<=Date.now()||!info.sub)return json(res,401,{error:"Invalid Google credential"});
-     const token=crypto.randomBytes(32).toString("hex");
+     
      const verified=info.email_verified===true||info.email_verified==="true";
      const email=verified?String(info.email||"").toLowerCase():"";
      const user={id:info.sub,name:String(info.name||"Google user").slice(0,100),picture:typeof info.picture==="string"?info.picture:"",email,isOwner:verified&&email===OWNER_EMAIL};
-     accounts.set(token,user);
+     if(!AUTH_SECRET)return json(res,503,{error:"Persistent authentication is not configured"});
+     const token=signSession(user);
      res.setHeader("Set-Cookie","bm_auth="+token+"; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800"+(req.headers["x-forwarded-proto"]==="https"?"; Secure":""));
      return json(res,200,{user});
     }catch{return json(res,502,{error:"Unable to verify Google sign-in"})}
    });
   }
   if(req.method==="POST"&&pathname==="/api/auth/logout"){
-   const token=parseCookie(req,"bm_auth");if(token)accounts.delete(token);
+   const token=parseCookie(req,"bm_auth");if(token){const parts=token.split(".");if(parts.length===2)revokedTokens.set(parts[1],Date.now()+AUTH_MAX_AGE)}
    res.setHeader("Set-Cookie","bm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"+(req.headers["x-forwarded-proto"]==="https"?"; Secure":""));
    return json(res,200,{user:null});
   }
