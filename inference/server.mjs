@@ -6,7 +6,7 @@ const MODEL=process.env.CPU_MODEL||'onnx-community/SmolLM2-135M-Instruct-ONNX';
 let engine=null,loading=null;
 async function model(){
  if(engine)return engine;
- if(!loading)loading=pipeline('text-generation',MODEL,{device:'wasm',dtype:'q4'}).then(x=>engine=x).catch(e=>{loading=null;throw e});
+ if(!loading)loading=pipeline('text-generation',MODEL,{device:'cpu',dtype:'q4'}).then(x=>engine=x).catch(e=>{loading=null;throw e});
  return loading;
 }
 function json(res,code,obj){res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(obj))}
