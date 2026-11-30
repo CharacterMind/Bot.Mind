@@ -78,13 +78,39 @@ function persona(character){
 }
 // Provider fallback: Gemini -> Groq -> optional local Ollama -> CPU inference.
 // All credentials stay on the server; no artificial Bot.Mind message quota.
-const GEMINI_MODELS=(process.env.GEMINI_MODELS||"gemini-2.5-flash-lite,gemini-2.5-flash").split(",").map(x=>x.trim()).filter(Boolean);
-const GROQ_MODELS=(process.env.GROQ_MODELS||"llama-3.1-8b-instant").split(",").map(x=>x.trim()).filter(Boolean);
-const providerCooldown=new Map();
-function candidateProviders(tier){
+const GEMINI_MODELS=(process.env.GEMINI_MODELS||"gemini-3.5-flash-lite,gemini-3.8-flash").split(",").map(x=>x.trim()).filter(Boolean);
+const GROQ_MODELS=(process.env.GROQ_MODELS||"").split(",").map(x=>x.trim()).filter(Boolean);
+const providerCooldown=new Map(),discoveryCache=new Map();
+async function discoverModels(type){
+ const cached=discoveryCache.get(type);if(cached&&cached.until>Date.now())return cached.models;
+ const url=type==="gemini"?"https://generativelanguage.googleapis.com/v1beta/models?key="+encodeURIComponent(process.env.GEMINI_API_KEY):"https://api.groq.com/openai/v1/models";
+ const headers=type==="groq"?{Authorization:"Bearer "+process.env.GROQ_API_KEY}:{};
+ try{
+  const response=await fetch(url,{headers,signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw Error(type+" model listing HTTP "+response.status);
+  const data=await response.json();
+  let models=type==="gemini"?(data.models||[]).filter(m=>m.supportedGenerationMethods?.includes("generateContent")).map(m=>m.name.replace(/^models\\//,"")):(data.data||[]).filter(m=>m.active!==false).map(m=>m.id);
+  models=models.filter(m=>type==="gemini"?/gemini.*flash/i.test(m):/llama|qwen|gpt-oss/i.test(m));
+  models.sort((a,b)=>{
+   const rank=x=>type==="gemini"?(/lite/i.test(x)?0:/flash/i.test(x)?1:5):(/8b/i.test(x)?0:/20b/i.test(x)?1:/70b/i.test(x)?2:3);
+   return rank(a)-rank(b);
+  });
+  discoveryCache.set(type,{models,until:Date.now()+15*60*1000});
+  return models;
+ }catch(err){console.warn("[ai-model-discovery]",type,String(err.message));return []}
+}
+async function candidateProviders(tier){
  const list=[];
- if(process.env.GEMINI_API_KEY)for(const model of (tier==="opes"?[...GEMINI_MODELS].reverse():GEMINI_MODELS))list.push({type:"gemini",model});
- if(process.env.GROQ_API_KEY)for(const model of GROQ_MODELS)list.push({type:"groq",model});
+ if(process.env.GEMINI_API_KEY){
+  const available=await discoverModels("gemini");
+  const models=available.length?available:GEMINI_MODELS;
+  for(const model of (tier==="opes"?[...models].reverse():models).slice(0,4))list.push({type:"gemini",model});
+ }
+ if(process.env.GROQ_API_KEY){
+  const available=await discoverModels("groq");
+  const models=available.length?available:GROQ_MODELS;
+  for(const model of models.slice(0,4))list.push({type:"groq",model});
+ }
  if(process.env.OLLAMA_BASE_URL)list.push({type:"ollama",model:process.env.OLLAMA_MODEL||"llama3.2:1b"});
  if(AI_BASE_URL)list.push({type:"cpu",model:AI_MODELS[tier]});
  return list;
@@ -132,7 +158,7 @@ async function streamChat(req,res,data,state){
  const messages=[{role:"system",content:persona(character)},...past.filter(x=>x&&(x.from==="me"||x.from==="bot")&&typeof x.text==="string").map(x=>({role:x.from==="me"?"user":"assistant",content:x.text.slice(0,3000)}))];
  if(messages[messages.length-1]?.role!=="user"||messages[messages.length-1]?.content!==data.message)messages.push({role:"user",content:data.message});
  const tier=data.tier==="opes"?"opes":"opas";
- const candidates=candidateProviders(tier);
+ const candidates=await candidateProviders(tier);
  if(!candidates.length)return json(res,503,{error:"No AI provider is configured"});
  let answer=null,chosen=null;
  for(const provider of candidates){
@@ -182,7 +208,7 @@ const server = http.createServer((req, res) => {
    return json(res,200,{user:null});
   }
   if (req.method === "GET" && pathname === "/api/usage") return json(res,200,usage(getSession(req,res)));
-  if (req.method === "GET" && pathname === "/api/health") return json(res, 200, {ok:true, app:"Bot.Mind", engine:"provider-fallback",configuredProviders:candidateProviders("opas").map(x=>x.type),tiers:["opas","opes"]});
+  if (req.method === "GET" && pathname === "/api/health") return json(res, 200, {ok:true, app:"Bot.Mind", engine:"provider-fallback",configuredProviders:["gemini","groq","ollama","cpu"].filter(x=>x==="gemini"?!!process.env.GEMINI_API_KEY:x==="groq"?!!process.env.GROQ_API_KEY:x==="ollama"?!!process.env.OLLAMA_BASE_URL:!!AI_BASE_URL),tiers:["opas","opes"]});
   if (req.method === "POST" && pathname === "/api/chat-stream") {
    if(!(req.headers["content-type"]||"").startsWith("application/json"))return json(res,415,{error:"Send JSON"});
    let body="";req.on("data",c=>{body+=c;if(Buffer.byteLength(body)>MAX_BODY){req.destroy();}});
