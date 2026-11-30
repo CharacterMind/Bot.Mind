@@ -76,47 +76,82 @@ function persona(character){
  const personality=String(character.personality||"Friendly").slice(0,1200);
  return "You are roleplaying as "+name+". Stay consistent with the character. Respond naturally, thoughtfully and personally to the user's messages. Remember relevant details from the provided conversation, but never pretend you remember anything not included. Do not speak for the user. Character description: "+personality;
 }
+// Provider fallback: Gemini -> Groq -> optional local Ollama -> CPU inference.
+// All credentials stay on the server; no artificial Bot.Mind message quota.
+const GEMINI_MODELS=(process.env.GEMINI_MODELS||"gemini-2.5-flash-lite,gemini-2.5-flash").split(",").map(x=>x.trim()).filter(Boolean);
+const GROQ_MODELS=(process.env.GROQ_MODELS||"llama-3.1-8b-instant").split(",").map(x=>x.trim()).filter(Boolean);
+const providerCooldown=new Map();
+function candidateProviders(tier){
+ const list=[];
+ if(process.env.GEMINI_API_KEY)for(const model of (tier==="opes"?[...GEMINI_MODELS].reverse():GEMINI_MODELS))list.push({type:"gemini",model});
+ if(process.env.GROQ_API_KEY)for(const model of GROQ_MODELS)list.push({type:"groq",model});
+ if(process.env.OLLAMA_BASE_URL)list.push({type:"ollama",model:process.env.OLLAMA_MODEL||"llama3.2:1b"});
+ if(AI_BASE_URL)list.push({type:"cpu",model:AI_MODELS[tier]});
+ return list;
+}
+async function getProviderReply(provider,messages){
+ let url,headers={"Content-Type":"application/json"},body;
+ const max_tokens=provider.type==="cpu"?140:500;
+ if(provider.type==="gemini"){
+  url="https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(provider.model)+":generateContent?alt=sse&key="+encodeURIComponent(process.env.GEMINI_API_KEY);
+  const system=messages.find(m=>m.role==="system")?.content||"";
+  const turns=messages.filter(m=>m.role!=="system").map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.content}]}));
+  body={systemInstruction:{parts:[{text:system}]},contents:turns,generationConfig:{maxOutputTokens:max_tokens,temperature:0.8}};
+ }else{
+  const base=provider.type==="groq"?"https://api.groq.com/openai/v1":provider.type==="ollama"?process.env.OLLAMA_BASE_URL:AI_BASE_URL;
+  url=base.replace(/\\/$/,"")+"/chat/completions";
+  const key=provider.type==="groq"?process.env.GROQ_API_KEY:provider.type==="cpu"?AI_API_KEY:process.env.OLLAMA_API_KEY;
+  if(key)headers.Authorization="Bearer "+key;
+  body={model:provider.model,messages,stream:true,temperature:0.8,max_tokens};
+ }
+ const response=await fetch(url,{method:"POST",headers,body:JSON.stringify(body),signal:AbortSignal.timeout(provider.type==="cpu"?45000:35000)});
+ if(!response.ok){const detail=(await response.text()).slice(0,180);throw Error(provider.type+" HTTP "+response.status+" "+detail)}
+ if(!response.body)throw Error("Provider returned no response stream");
+ const decoder=new TextDecoder();let buffer="",answer="";
+ for await(const chunk of response.body){
+  buffer+=decoder.decode(chunk,{stream:true});
+  let split;
+  while((split=buffer.indexOf("\\n"))>=0){
+   const line=buffer.slice(0,split).trim();buffer=buffer.slice(split+1);
+   if(!line.startsWith("data:"))continue;
+   const data=line.slice(5).trim();if(data==="[DONE]")continue;
+   let parsed;try{parsed=JSON.parse(data)}catch{continue}
+   if(parsed.error)throw Error("Provider error");
+   let piece="";
+   if(provider.type==="gemini")piece=(parsed.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");
+   else piece=parsed.choices?.[0]?.delta?.content||"";
+   if(piece)answer+=piece;
+  }
+ }
+ if(!answer.trim())throw Error("Provider returned an empty response");
+ return answer.trim();
+}
 async function streamChat(req,res,data,state){
- if(!AI_BASE_URL)return json(res,503,{error:"Our AI model server is not connected yet. Configure AI_BASE_URL to use Opas or Opes. Scripted replies are disabled."});
- if(state.used>=LIMIT)return json(res,429,{error:"Session limit reached. Please wait for your reset.",usage:usage(state)});
  const character=data.character&&typeof data.character==="object"?data.character:{};
  const past=Array.isArray(data.history)?data.history.slice(-20):[];
  const messages=[{role:"system",content:persona(character)},...past.filter(x=>x&&(x.from==="me"||x.from==="bot")&&typeof x.text==="string").map(x=>({role:x.from==="me"?"user":"assistant",content:x.text.slice(0,3000)}))];
  if(messages[messages.length-1]?.role!=="user"||messages[messages.length-1]?.content!==data.message)messages.push({role:"user",content:data.message});
- const endpoint=AI_BASE_URL.replace(/\/$/,"")+"/chat/completions";
- const tier=data.tier==="opes"?"opes":DEFAULT_TIER;
- let upstream;
- try{
-  upstream=await fetch(endpoint,{method:"POST",headers:{...(AI_API_KEY?{"Authorization":"Bearer "+AI_API_KEY}:{}),"Content-Type":"application/json"},body:JSON.stringify({model:AI_MODELS[tier],messages,stream:true,stream_options:{include_usage:true},temperature:0.8,max_tokens:700}),signal:AbortSignal.timeout(90000)});
- }catch{return json(res,502,{error:"Could not connect to the AI provider."})}
- if(!upstream.ok){const detail=(await upstream.text()).slice(0,300);return json(res,502,{error:"AI provider error ("+upstream.status+"): "+detail})}
+ const tier=data.tier==="opes"?"opes":"opas";
+ const candidates=candidateProviders(tier);
+ if(!candidates.length)return json(res,503,{error:"No AI provider is configured"});
+ let answer=null,chosen=null;
+ for(const provider of candidates){
+  const id=provider.type+":"+provider.model;
+  if((providerCooldown.get(id)||0)>Date.now())continue;
+  try{answer=await getProviderReply(provider,messages);chosen=provider;break}
+  catch(e){
+   console.warn("[ai-fallback]",id,String(e.message).slice(0,220));
+   providerCooldown.set(id,Date.now()+(/429|quota|rate.limit/i.test(e.message)?60000:15000));
+  }
+ }
+ if(!answer)return json(res,503,{error:"All configured AI providers are temporarily unavailable. Please retry."});
  res.writeHead(200,{"Content-Type":"text/event-stream; charset=utf-8","Cache-Control":"no-cache, no-transform","Connection":"keep-alive","X-Accel-Buffering":"no"});
- const emit=(kind,payload)=>res.write("event: "+kind+"\ndata: "+JSON.stringify(payload)+"\n\n");
- let output="",actualUsage=null,buffer="";
- const decoder=new TextDecoder();
- try{
-  for await(const chunk of upstream.body){
-   buffer+=decoder.decode(chunk,{stream:true});
-   let pos;
-   while((pos=buffer.indexOf("\n"))!==-1){
-    const line=buffer.slice(0,pos).trim();buffer=buffer.slice(pos+1);
-    if(!line.startsWith("data:"))continue;
-    const raw=line.slice(5).trim();if(raw==="[DONE]")continue;
-    let event;try{event=JSON.parse(raw)}catch{continue}
-    const delta=event.choices?.[0]?.delta?.content;
-    if(typeof delta==="string"&&delta){output+=delta;emit("delta",{text:delta})}
-    if(event.usage&&Number.isFinite(event.usage.total_tokens))actualUsage=event.usage;
-   }
-  }
-  if(!output)throw new Error("AI returned no text");
-  if(actualUsage){
-   if(!state.resetAt)state.resetAt=Date.now()+WINDOW;
-   state.used=Math.min(LIMIT,state.used+actualUsage.total_tokens);
-  }
-  emit("done",{tier,reply:output,completionTokens:actualUsage?.completion_tokens??null,promptTokens:actualUsage?.prompt_tokens??null,usage:usage(state),exact:!!actualUsage});
- }catch(err){emit("error",{error:"Generation interrupted. Please retry."})}
+ const emit=(kind,payload)=>res.write("event: "+kind+"\\ndata: "+JSON.stringify(payload)+"\\n\\n");
+ emit("delta",{text:answer});
+ emit("done",{tier,reply:answer,completionTokens:null,promptTokens:null,provider:chosen.type});
  res.end();
 }
+
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, "http://localhost").pathname;
   if(req.method==="GET"&&pathname==="/api/auth/config")return json(res,200,{googleClientId:GOOGLE_CLIENT_ID,enabled:!!GOOGLE_CLIENT_ID});
@@ -147,7 +182,7 @@ const server = http.createServer((req, res) => {
    return json(res,200,{user:null});
   }
   if (req.method === "GET" && pathname === "/api/usage") return json(res,200,usage(getSession(req,res)));
-  if (req.method === "GET" && pathname === "/api/health") return json(res, 200, {ok:true, app:"Bot.Mind", engine:AI_BASE_URL?"self-hosted-ai":"not-configured",tiers:["opas","opes"]});
+  if (req.method === "GET" && pathname === "/api/health") return json(res, 200, {ok:true, app:"Bot.Mind", engine:"provider-fallback",configuredProviders:candidateProviders("opas").map(x=>x.type),tiers:["opas","opes"]});
   if (req.method === "POST" && pathname === "/api/chat-stream") {
    if(!(req.headers["content-type"]||"").startsWith("application/json"))return json(res,415,{error:"Send JSON"});
    let body="";req.on("data",c=>{body+=c;if(Buffer.byteLength(body)>MAX_BODY){req.destroy();}});
