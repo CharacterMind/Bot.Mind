@@ -33,6 +33,7 @@ const AI_MODELS={opas:process.env.OPAS_MODEL||"botmind-opas",opes:process.env.OP
 const AI_API_KEY=process.env.AI_API_KEY||"";
 const DEFAULT_TIER="opas";
 const GOOGLE_CLIENT_ID=process.env.GOOGLE_CLIENT_ID||"";
+const OWNER_EMAIL="support.botmind@gmail.com";
 const accounts=new Map();
 function parseCookie(req,name){const m=(req.headers.cookie||"").match(new RegExp("(?:^|;\\\\s*)"+name+"=([a-f0-9]{64})"));return m?m[1]:null}
 function accountFor(req){const id=parseCookie(req,"bm_auth");return id?accounts.get(id):null}
@@ -101,7 +102,9 @@ const server = http.createServer((req, res) => {
      const info=await response.json();
      if(info.aud!==GOOGLE_CLIENT_ID||!["accounts.google.com","https://accounts.google.com"].includes(info.iss)||Number(info.exp)*1000<=Date.now()||!info.sub)return json(res,401,{error:"Invalid Google credential"});
      const token=crypto.randomBytes(32).toString("hex");
-     const user={id:info.sub,name:String(info.name||"Google user").slice(0,100),picture:typeof info.picture==="string"?info.picture:""};
+     const verified=info.email_verified===true||info.email_verified==="true";
+     const email=verified?String(info.email||"").toLowerCase():"";
+     const user={id:info.sub,name:String(info.name||"Google user").slice(0,100),picture:typeof info.picture==="string"?info.picture:"",email,isOwner:verified&&email===OWNER_EMAIL};
      accounts.set(token,user);
      res.setHeader("Set-Cookie","bm_auth="+token+"; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800"+(req.headers["x-forwarded-proto"]==="https"?"; Secure":""));
      return json(res,200,{user});
