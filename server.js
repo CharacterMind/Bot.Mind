@@ -89,7 +89,7 @@ async function discoverModels(type){
   const response=await fetch(url,{headers,signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw Error(type+" model listing HTTP "+response.status);
   const data=await response.json();
-  let models=type==="gemini"?(data.models||[]).filter(m=>m.supportedGenerationMethods?.includes("generateContent")).map(m=>m.name.replace(/^models\\//,"")):(data.data||[]).filter(m=>m.active!==false).map(m=>m.id);
+  let models=type==="gemini"?(data.models||[]).filter(m=>m.supportedGenerationMethods?.includes("generateContent")).map(m=>(m.name.startsWith("models/")?m.name.slice(7):m.name)):(data.data||[]).filter(m=>m.active!==false).map(m=>m.id);
   models=models.filter(m=>type==="gemini"?/gemini.*flash/i.test(m):/llama|qwen|gpt-oss/i.test(m));
   models.sort((a,b)=>{
    const rank=x=>type==="gemini"?(/lite/i.test(x)?0:/flash/i.test(x)?1:5):(/8b/i.test(x)?0:/20b/i.test(x)?1:/70b/i.test(x)?2:3);
