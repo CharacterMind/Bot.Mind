@@ -45,3 +45,12 @@ Never promise unlimited, 24/7, or zero-compute AI.
 The chat UI now attempts to download and run `onnx-community/Qwen2.5-0.5B-Instruct` (Opas) or `onnx-community/Qwen2.5-1.5B-Instruct` (Opes) through Transformers.js on WASM with q4 weights. These are **unmodified pretrained models**, not the custom-trained adapters above. The first download is very large (Opas q4 ~786 MB, Opes q4 ~1.79 GB) and mobile memory limitations may prevent successful loading. No paid inference API is used by this browser path. The server's existing optional self-hosted API remains available for future use.
 
 This implementation has not been verified by an end-to-end browser generation test. The automated repository tests validate server behavior and browser JavaScript syntax only; they do not download model weights or verify generation quality. If a model fails to load, the UI displays a clear error and never fabricates a reply.
+
+## Distinct conversational training datasets (November 2026)
+
+- `training/opas_examples.jsonl`: 16 original concise examples for fast, direct, friendly responses.
+- `training/opes_examples.jsonl`: 16 original longer examples emphasizing clarity, explanation, context, and uncertainty.
+
+These are **tiny demonstration datasets**, not enough to create Claude-level capabilities. They are not Claude outputs and do not reproduce proprietary weights. The browser still uses unmodified Qwen ONNX weights until trained adapters are actually produced, merged, exported, and tested. Training may require temporary free GPU/CPU resources; phone-only inference does not mean phone-only fine-tuning is practical.
+
+The Colab script's `--tier` option selects the base model and instructions. When running in a notebook, set the default tier in the script to `opes` for the larger model and upload the corresponding dataset. Verify dataset quality and evaluate with unseen examples before calling a model trained or production-ready.
