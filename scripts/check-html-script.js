@@ -1,0 +1,10 @@
+const fs=require('node:fs');
+const vm=require('node:vm');
+const assert=require('node:assert/strict');
+const html=fs.readFileSync('index.html','utf8');
+const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
+assert.ok(scripts.length,'Expected an inline application script');
+for(const [,script] of scripts)new vm.Script(script,{filename:'index.html:inline'});
+assert.ok(html.includes("loadLocalModel(tier"),'Local model integration missing');
+assert.ok(html.includes("getGeneratedText(result)"),'Model output parser missing');
+console.log('Browser JavaScript syntax and local AI integration markers passed');
