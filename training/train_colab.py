@@ -17,15 +17,15 @@ args_cli,_=parser.parse_known_args()
 TIER=args_cli.tier
 MODEL = "Qwen/Qwen2.5-0.5B-Instruct" if TIER=="opas" else "Qwen/Qwen2.5-1.5B-Instruct"
 print("Training tier:",TIER,"Base:",MODEL)
-print("Upload training/poppy_examples.jsonl from the Bot.Mind repository.")
+print("Upload training/opas_examples.jsonl or training/opes_examples.jsonl matching the chosen tier.")
 uploaded = files.upload()
 filename = next(iter(uploaded))
 rows = [json.loads(line) for line in uploaded[filename].decode("utf-8").splitlines() if line.strip()]
 assert all(isinstance(r.get("user"), str) and isinstance(r.get("assistant"), str) for r in rows)
-assert len(rows) >= 2, "Add more examples first"
+assert len(rows) >= 10, "Add more examples first"
 tokenizer = AutoTokenizer.from_pretrained(MODEL)
 if tokenizer.pad_token is None: tokenizer.pad_token = tokenizer.eos_token
-system = "You are a gentle, thoughtful fictional doll character named Poppy. Stay in character, respond personally, and do not invent memories."
+system = ("You are Opas: reply quickly, naturally, clearly, and concisely. Stay in character when roleplaying; never invent memories." if TIER=="opas" else "You are Opes: reply thoughtfully with nuance and clear reasoning, staying in character when roleplaying; never invent memories.")
 def encode(row):
     messages = [{"role":"system","content":system},{"role":"user","content":row["user"]},{"role":"assistant","content":row["assistant"]}]
     text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
@@ -37,6 +37,6 @@ args = TrainingArguments(output_dir="/content/botmind-"+TIER,num_train_epochs=3,
 trainer = Trainer(model=model,args=args,train_dataset=ds,data_collator=DataCollatorForLanguageModeling(tokenizer=tokenizer,mlm=False))
 trainer.train()
 model.save_pretrained("/content/botmind-"+TIER+"-adapter")
-tokenizer.save_pretrained("/content/botmind-poppy-adapter")
+tokenizer.save_pretrained("/content/botmind-"+TIER+"-adapter")
 shutil.make_archive("/content/botmind-"+TIER+"-adapter", "zip", "/content", "botmind-"+TIER+"-adapter")
 files.download("/content/botmind-"+TIER+"-adapter.zip")
