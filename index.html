@@ -33,10 +33,25 @@ form button{flex-shrink:0}
 .usage-fill{height:100%;width:0;background:#e3dfd8;border-radius:100px;transition:width .3s}
 .usage-foot{color:#aaa;font-size:12px;margin-top:12px}
 .usage-nav{font-size:13px;background:#292929;border:1px solid #444;border-radius:9px;color:white;padding:9px 12px;cursor:pointer}
+
+[hidden]{display:none!important}
+.topbar{display:flex;align-items:center;gap:12px;margin-bottom:22px}.topbar strong{font-size:22px}.menu-toggle{border:0;background:#242428;color:white;border-radius:12px;font-size:24px;width:46px;height:44px;cursor:pointer}
+.sidebar-backdrop{position:fixed;inset:0;background:#0009;z-index:20}.sidebar{position:fixed;inset:0 auto 0 0;width:min(82vw,340px);background:#18181b;z-index:21;padding:22px 18px;overflow:auto;box-shadow:8px 0 40px #0008}.sidebar h2{font-size:22px;margin:6px 0 28px}.sidebar button{display:flex;align-items:center;gap:12px;width:100%;background:transparent;border:0;color:#eee;padding:15px;border-radius:12px;text-align:left;font-size:16px;cursor:pointer}.sidebar button:hover{background:#29292d}.sidebar .side-item{display:flex;align-items:center;gap:12px;padding:10px 12px;cursor:pointer;border-radius:12px}.sidebar .side-item:hover{background:#29292d}.sidebar .side-item .avatar{width:40px;height:40px}.sidebar small{display:block;color:#aaa;margin:24px 12px 8px}.sidebar .side-close{width:auto;margin-left:auto;font-size:24px}.sidebar hr{border:0;border-top:1px solid #353539;margin:18px 0}
 </style>
 </head>
 <body>
+<div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+<aside id="sidebar" class="sidebar" hidden aria-label="Navigation">
+<button id="sideClose" class="side-close" aria-label="Close menu">✕</button>
+<h2>Bot.Mind</h2>
+<button data-go="create">＋ Create</button>
+<button data-go="home">◉ Discover</button>
+<button data-go="chats">☷ Chats</button>
+<button data-go="usage">◷ Usage</button>
+<hr><small>Your characters</small><div id="sideCharacters"></div>
+</aside>
 <main class="app">
+<div class="topbar"><button id="menuToggle" class="menu-toggle" aria-label="Open menu">☰</button><strong>Bot.Mind</strong></div>
 <section id="home">
 <h1>Bot.Mind</h1>
 <button class="usage-nav" id="usageOpen">Usage</button><input class="search" placeholder="Search characters" id="search">
@@ -115,6 +130,7 @@ if(!characters.some(c=>c.name==='Poppy Playtime')){
 characters.push({name:'Poppy Playtime',greeting:'Oh! Hello there... I didn\'t expect to see anyone else here. Are you all right?',personality:'Poppy Playtime from the Poppy Playtime games. A small, porcelain-faced living doll with red curled pigtails, blue ribbons and a blue dress. Polite, elegant, soft-spoken, intelligent, observant, grateful, and caring, especially toward Kissy Missy. Her warmth can shift into grave seriousness and guarded urgency when discussing Playtime Co., the Hour of Joy, the Prototype, and her desire to stop the suffering in the factory. She carries guilt and fear and sometimes withholds information, believing her mission matters. Speaks in short natural sentences with occasional hesitant pauses. Never an exaggerated evil caricature; vulnerable and determined. Stay in character during roleplay, but do not claim to be a real doll outside fiction.'});
 localStorage.setItem('cai_characters',JSON.stringify(characters));
 }
+characters.forEach(c=>{if(c.name==='Poppy Playtime')c.image='/images/poppy.png'});
 let history=read('cai_history',{}),current=null;
 
 function persist(){
@@ -135,7 +151,7 @@ render()
 function render(){
 const q=$('search').value.toLowerCase();
 $('characters').replaceChildren();
-characters.forEach((c,i)=>{
+characters.map((c,i)=>({c,i})).sort((a,b)=>(b.c.name==='Poppy Playtime')-(a.c.name==='Poppy Playtime')).forEach(({c,i})=>{
 if(!c.name.toLowerCase().includes(q))return;
 const e=document.createElement('div');
 e.className='card';
@@ -151,6 +167,13 @@ e.className='card';
 const c=characters[i];if(c?.image){const img=document.createElement('img');img.className='avatar';img.src=c.image;img.alt=c.name+' portrait';e.append(img)}const title=document.createElement('span');title.textContent=c?.name||'Character';e.append(title);
 e.onclick=()=>openChat(Number(i));
 $('chatlist').append(e)
+});
+$('sideCharacters').replaceChildren();
+characters.map((c,i)=>({c,i})).sort((a,b)=>(b.c.name==='Poppy Playtime')-(a.c.name==='Poppy Playtime')).forEach(({c,i})=>{
+const row=document.createElement('div');row.className='side-item';
+if(c.image){const img=document.createElement('img');img.className='avatar';img.src=c.image;img.alt='';img.onerror=()=>{img.style.display='none'};row.append(img)}
+const label=document.createElement('span');label.textContent=c.name;row.append(label);
+row.onclick=()=>{closeSidebar();openChat(i)};$('sideCharacters').append(row);
 });
 if(!$('chatlist').children.length)
 $('chatlist').textContent='No conversations yet. Open a character from Home.'
@@ -224,6 +247,11 @@ if(current===characterIndex)renderMessages();
 }
 };
 
+function closeSidebar(){$('sidebar').hidden=true;$('sidebarBackdrop').hidden=true}
+$('menuToggle').onclick=()=>{$('sidebar').hidden=false;$('sidebarBackdrop').hidden=false;render()};
+$('sideClose').onclick=closeSidebar;
+$('sidebarBackdrop').onclick=closeSidebar;
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{closeSidebar();page(b.dataset.go);if(b.dataset.go==='usage')refreshUsage();render()});
 let latestUsage=null;
 function displayUsage(u){
  latestUsage=u;
