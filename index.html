@@ -511,6 +511,34 @@ page('home');
 render()
 };
 
+// This is an animated reveal AFTER local generation, not true streamed inference.
+async function revealGeneratedReply(view,text,characterIndex,tier,effort,totalTokens){
+ const bubble=view.wrapper.querySelector('.bubble');
+ const status=view.wrapper.querySelector('.token-count');
+ const words=text.match(/\\S+\\s*/g)||[];
+ const effortSpeed={low:125,medium:103,high:87,extra:74,max:65};
+ const wordDelay=(effortSpeed[effort]||103)+(tier==='opas'?22:0);
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const total=words.length;
+ if(reduced){updateLiveBubble(view,text,characterIndex);status.textContent=Number.isFinite(totalTokens)?totalTokens+' output tokens · tokenizer':'';return}
+ bubble.replaceChildren();
+ const cursor=document.createElement('span');cursor.className='typing-cursor';
+ let shown=0;
+ for(let i=0;i<total;i++){
+  if(current!==characterIndex||!view.wrapper.isConnected)return;
+  if(characters[characterIndex]?.name==='Poppy Playtime')appendPoppyText(bubble,words[i]);
+  else bubble.append(document.createTextNode(words[i]));
+  bubble.append(cursor);
+  shown=i+1;
+  if(Number.isFinite(totalTokens)){
+   const ticks=Math.min(totalTokens,Math.floor(shown/total*totalTokens));
+   status.textContent=ticks+' / '+totalTokens+' output tokens · reveal';
+  }else status.textContent='Displaying reply…';
+  await new Promise(resolve=>setTimeout(resolve,wordDelay));
+ }
+ cursor.remove();
+ status.textContent=Number.isFinite(totalTokens)?totalTokens+' output tokens · tokenizer':'';
+}
 function updateLiveBubble(view,text,characterIndex){
  const bubble=view.wrapper.querySelector('.bubble');
  bubble.replaceChildren();
@@ -609,7 +637,7 @@ $('sendform').onsubmit=async e=>{
   const result=await generator(messages,{max_new_tokens:({low:80,medium:140,high:200,extra:256,max:320})[effort],do_sample:true,temperature:0.8,top_p:0.9,return_full_text:false});
   const generated=getGeneratedText(result).trim();
   if(!generated)throw Error('The AI did not generate a reply. Try again.');
-  if(current===idx&&view.wrapper.isConnected)updateLiveBubble(view,generated,idx);
+  // Reveal the completed model response with a tier/effort-sensitive visual pace.
   // Use the exact tokenizer, not a words-to-tokens estimate.
   let tokenCount=null;
   try{
@@ -617,7 +645,9 @@ $('sendform').onsubmit=async e=>{
    if(Array.isArray(encoded)||ArrayBuffer.isView(encoded))tokenCount=encoded.length;
    else if(encoded?.input_ids)tokenCount=encoded.input_ids.length;
   }catch(err){console.warn('Tokenizer counting failed',err)}
-  if(view.wrapper.isConnected)status.textContent=Number.isFinite(tokenCount)?tokenCount+' output tokens · tokenizer':'';
+  if(current===idx&&view.wrapper.isConnected){
+   await revealGeneratedReply(view,generated,idx,tier,effort,tokenCount);
+  }
   history[idx].push({from:'bot',text:generated,...(Number.isFinite(tokenCount)?{tokens:tokenCount}:{})});
   persist();
  }catch(err){
