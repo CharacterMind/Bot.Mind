@@ -142,12 +142,12 @@ form button{flex-shrink:0}
 
 <section id="conversation" hidden>
 <div class="chat-heading"><img id="chatavatar" class="avatar" alt="Character portrait" hidden><h1 id="chatname"></h1></div>
-<div id="messages"></div>
+<div class="field"><label for="modelTier">AI model</label><select id="modelTier" aria-label="Choose AI model" style="width:100%;background:#292929;color:white;border:1px solid #444;border-radius:12px;padding:12px"><option value="opas">Opas · Fast</option><option value="opes">Opes · Detailed</option></select></div><div id="messages"></div>
 <form id="sendform">
 <input id="message" placeholder="Message" autocomplete="off">
 <button class="primary">Send</button>
 </form>
-<p class="muted" style="font-size:12px">Responses require a connected AI provider. Output token totals appear when the provider reports exact usage.</p>
+<p class="muted" style="font-size:12px">Opas and Opes require our own trained model server. Token totals are shown when the server reports them.</p>
 </section>
 </main>
 
@@ -293,7 +293,7 @@ function shufflePoppyLetters(){
 document.addEventListener('pointerdown',shufflePoppyLetters,{passive:true});
 function appendPoppyText(target,text){
  for(const ch of text){
-  if(/\\s/.test(ch)){target.append(document.createTextNode(ch));continue}
+  if(/\s/.test(ch)){target.append(document.createTextNode(ch));continue}
   const letter=document.createElement('span');
   letter.className='poppy-letter';
   letter.textContent=ch;
@@ -301,20 +301,20 @@ function appendPoppyText(target,text){
   target.append(letter);
  }
 }
-function estimatedTokens(text){return Math.max(1,Math.ceil(new TextEncoder().encode(text).length/4))}
+
 function makeBotMessage(m,isPoppy){
  const wrapper=document.createElement('div');wrapper.className='bot-message';
  const bubble=document.createElement('div');bubble.className='bubble';
  const count=document.createElement('div');count.className='token-count';
  wrapper.append(bubble,count);
- const words=m.text.match(/\\S+\\s*/g)||[];
+ const words=m.text.match(/\S+\s*/g)||[];
  function fill(n){
   bubble.replaceChildren();
   for(let j=0;j<n;j++){
    if(isPoppy)appendPoppyText(bubble,words[j]);
    else bubble.append(document.createTextNode(words[j]));
   }
-  count.textContent=estimatedTokens(words.slice(0,n).join(''))+' tokens';
+  count.textContent='Token count unavailable';
  }
  fill(words.length);
  return {wrapper,fill,words};
@@ -376,7 +376,7 @@ $('sendform').onsubmit=async e=>{
  const button=$('sendform').querySelector('button');button.disabled=true;
  let view=null,generated='',finished=false,exactTokens=null;
  try{
-  const response=await fetch('/api/chat-stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,character,history:past.concat([{from:'me',text}])})});
+  const response=await fetch('/api/chat-stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,character,tier:$('modelTier').value,history:past.concat([{from:'me',text}])})});
   if(!response.ok){const error=await response.json();throw new Error(error.error||'AI service unavailable')}
   view=makeBotMessage({text:''},character.name==='Poppy Playtime');
   if(current===idx)$('messages').append(view.wrapper);
@@ -385,7 +385,7 @@ $('sendform').onsubmit=async e=>{
   let pending='',kind='message';
   const handle=(frame)=>{
    kind='message';let payload='';
-   for(const line of frame.split('\\n')){if(line.startsWith('event:'))kind=line.slice(6).trim();if(line.startsWith('data:'))payload+=line.slice(5).trim()}
+   for(const line of frame.split('\n')){if(line.startsWith('event:'))kind=line.slice(6).trim();if(line.startsWith('data:'))payload+=line.slice(5).trim()}
    if(!payload)return;
    let data;try{data=JSON.parse(payload)}catch{return}
    if(kind==='delta'){
@@ -400,7 +400,7 @@ $('sendform').onsubmit=async e=>{
   while(true){
    const {value,done}=await reader.read();if(done)break;
    pending+=decoder.decode(value,{stream:true});
-   let pos;while((pos=pending.indexOf('\\n\\n'))!==-1){const frame=pending.slice(0,pos);pending=pending.slice(pos+2);handle(frame)}
+   let pos;while((pos=pending.indexOf('\n\n'))!==-1){const frame=pending.slice(0,pos);pending=pending.slice(pos+2);handle(frame)}
   }
   if(!finished)throw new Error('Generation interrupted');
   history[idx].push({from:'bot',text:generated,tokens:exactTokens});
