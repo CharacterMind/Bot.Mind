@@ -16,7 +16,7 @@ h1{font-size:27px;margin:0 0 24px}
 .nav button{background:none;border:0;color:#aaa;display:flex;align-items:center;flex-direction:column;gap:5px;font-size:12px;cursor:pointer}
 .nav button.active{color:white}
 .nav svg{width:25px;height:25px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.card{padding:18px;border-radius:16px;background:#222;margin-top:16px;cursor:pointer}
+.card{padding:14px 18px;border-radius:16px;background:#222;margin-top:16px;cursor:pointer;display:flex;align-items:center;gap:14px}.avatar{width:54px;height:54px;border-radius:50%;object-fit:cover;background:#333;flex-shrink:0}.chat-heading{display:flex;align-items:center;gap:12px}.chat-heading .avatar{width:48px;height:48px}
 .primary{background:white;color:#111;border:0;border-radius:12px;padding:12px 20px;font-weight:700;cursor:pointer}
 .field{margin:12px 0}
 .field label{display:block;margin-bottom:6px}
@@ -59,7 +59,7 @@ form button{flex-shrink:0}
 </section>
 
 <section id="conversation" hidden>
-<h1 id="chatname"></h1>
+<div class="chat-heading"><img id="chatavatar" class="avatar" alt="Character portrait" hidden><h1 id="chatname"></h1></div>
 <div id="messages"></div>
 <form id="sendform">
 <input id="message" placeholder="Message" autocomplete="off">
@@ -95,8 +95,9 @@ characters=read('cai_characters',[
 ]);
 
 // Keep existing saved characters, and add the official-inspired Poppy profile once.
+characters.forEach(c=>{if(c.name==='Poppy Playtime')c.image='/images/poppy.png'});
 if(!characters.some(c=>c.name==='Poppy Playtime')){
-characters.unshift({name:'Poppy Playtime',greeting:'Oh! Hello there... I didn\'t expect to see anyone else here. Are you all right?',personality:'Poppy Playtime from the Poppy Playtime games. A small, porcelain-faced living doll with red curled pigtails, blue ribbons and a blue dress. Polite, elegant, soft-spoken, intelligent, observant, grateful, and caring, especially toward Kissy Missy. Her warmth can shift into grave seriousness and guarded urgency when discussing Playtime Co., the Hour of Joy, the Prototype, and her desire to stop the suffering in the factory. She carries guilt and fear and sometimes withholds information, believing her mission matters. Speaks in short natural sentences with occasional hesitant pauses. Never an exaggerated evil caricature; vulnerable and determined. Stay in character during roleplay, but do not claim to be a real doll outside fiction.'});
+characters.push({name:'Poppy Playtime',greeting:'Oh! Hello there... I didn\'t expect to see anyone else here. Are you all right?',personality:'Poppy Playtime from the Poppy Playtime games. A small, porcelain-faced living doll with red curled pigtails, blue ribbons and a blue dress. Polite, elegant, soft-spoken, intelligent, observant, grateful, and caring, especially toward Kissy Missy. Her warmth can shift into grave seriousness and guarded urgency when discussing Playtime Co., the Hour of Joy, the Prototype, and her desire to stop the suffering in the factory. She carries guilt and fear and sometimes withholds information, believing her mission matters. Speaks in short natural sentences with occasional hesitant pauses. Never an exaggerated evil caricature; vulnerable and determined. Stay in character during roleplay, but do not claim to be a real doll outside fiction.'});
 localStorage.setItem('cai_characters',JSON.stringify(characters));
 }
 let history=read('cai_history',{}),current=null;
@@ -123,7 +124,8 @@ characters.forEach((c,i)=>{
 if(!c.name.toLowerCase().includes(q))return;
 const e=document.createElement('div');
 e.className='card';
-e.textContent=c.name;
+if(c.image){const img=document.createElement('img');img.className='avatar';img.src=c.image;img.alt=c.name+' portrait';e.append(img)}
+const title=document.createElement('span');title.textContent=c.name;e.append(title);
 e.onclick=()=>openChat(i);
 $('characters').append(e)
 });
@@ -131,7 +133,7 @@ $('chatlist').replaceChildren();
 Object.keys(history).forEach(i=>{
 let e=document.createElement('div');
 e.className='card';
-e.textContent=characters[i]?.name||'Character';
+const c=characters[i];if(c?.image){const img=document.createElement('img');img.className='avatar';img.src=c.image;img.alt=c.name+' portrait';e.append(img)}const title=document.createElement('span');title.textContent=c?.name||'Character';e.append(title);
 e.onclick=()=>openChat(Number(i));
 $('chatlist').append(e)
 });
@@ -143,6 +145,8 @@ function openChat(i){
 current=i;
 if(!history[i])history[i]=[{from:'bot',text:characters[i].greeting||'Hello!'}];
 $('chatname').textContent=characters[i].name;
+$('chatavatar').hidden=!characters[i].image;
+if(characters[i].image)$('chatavatar').src=characters[i].image;
 renderMessages();
 page('conversation');
 persist()
