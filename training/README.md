@@ -39,3 +39,9 @@ Potential development sequence:
 5. Keep accurate token counts from the tokenizer, and display unavailable when exact counts cannot be measured.
 
 Never promise unlimited, 24/7, or zero-compute AI.
+
+## Browser-local prototype (implemented in index.html)
+
+The chat UI now attempts to download and run `onnx-community/Qwen2.5-0.5B-Instruct` (Opas) or `onnx-community/Qwen2.5-1.5B-Instruct` (Opes) through Transformers.js on WASM with q4 weights. These are **unmodified pretrained models**, not the custom-trained adapters above. The first download is very large (Opas q4 ~786 MB, Opes q4 ~1.79 GB) and mobile memory limitations may prevent successful loading. No paid inference API is used by this browser path. The server's existing optional self-hosted API remains available for future use.
+
+This implementation has not been verified by an end-to-end browser generation test. The automated repository tests validate server behavior and browser JavaScript syntax only; they do not download model weights or verify generation quality. If a model fails to load, the UI displays a clear error and never fabricates a reply.
