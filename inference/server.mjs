@@ -2,7 +2,7 @@ import http from 'node:http';
 import {pipeline,env} from '@huggingface/transformers';
 env.allowLocalModels=false;
 const PORT=Number(process.env.PORT)||3000;
-const MODEL=process.env.CPU_MODEL||'onnx-community/SmolLM2-135M-Instruct';
+const MODEL=process.env.CPU_MODEL||'onnx-community/SmolLM2-135M-Instruct-ONNX';
 let engine=null,loading=null;
 async function model(){
  if(engine)return engine;
