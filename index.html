@@ -182,7 +182,7 @@ form button{flex-shrink:0}
 
 <section id="conversation" hidden>
 <div class="chat-heading"><img id="chatavatar" class="avatar" alt="Character portrait" hidden><h1 id="chatname"></h1><button id="ownerEdit" type="button" hidden style="padding:9px;border-radius:10px;background:#393045;color:white;border:1px solid #675878">Edit system character</button><button id="poppyPhotoButton" type="button" style="margin-left:auto;background:#292530;color:#c5a5f8;border:1px solid #554569;border-radius:10px;padding:7px 10px" hidden>Set Poppy photo</button><input id="poppyPhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>
-<select id="modelTier" hidden aria-label="Selected AI model"><option value="opas">Opas</option><option value="opes">Opes</option></select><div class="usage-panel" style="padding:14px;margin-top:12px"><strong>AI memory settings</strong><p class="muted" style="font-size:12px">Choose which local AI model can load. This is a memory preference, not a guaranteed RAM cap. Your full saved conversation history is preserved; model context is limited by the model and device.</p>
+<select id="modelTier" hidden aria-label="Selected AI model"><option value="opas">Opas</option><option value="opes">Opes</option></select><div id="aiMemorySettings" class="usage-panel" style="padding:14px;margin-top:12px" hidden><strong>AI memory settings</strong><p class="muted" style="font-size:12px">Choose which local AI model can load. This is a memory preference, not a guaranteed RAM cap. Your full saved conversation history is preserved; model context is limited by the model and device.</p>
 <div class="field"><label for="ramBudget">Device memory preference</label><select id="ramBudget" style="width:100%;padding:11px;background:#292929;color:white;border:1px solid #444;border-radius:10px"><option value="1024">Conservative · Opas only</option><option value="2048">Balanced · Opas only</option><option value="4096">Extended · Allow Opes</option></select></div>
 <p id="localUsageStatus" class="muted" style="font-size:12px"></p><button id="unloadModel" type="button" class="usage-nav">Unload AI model from memory</button></div><div id="messages"></div>
 <form id="sendform">
@@ -620,11 +620,11 @@ $('sideClose').onclick=closeSidebar;
 $('sideSearch').oninput=()=>renderRecent($('sideCharacters'),true);
 $('sidebarBackdrop').onclick=closeSidebar;
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.side-nav [data-go]').forEach(x=>x.classList.toggle('selected',x===b));closeSidebar();page(b.dataset.go);if(b.dataset.go==='usage')refreshUsage();render()});
-function closeModal(){$('modalShade').hidden=true}
+function closeModal(){const settings=$('aiMemorySettings');if(settings.parentElement===$('modalContent')){$('conversation').insertBefore(settings,$('messages'));settings.hidden=true}$('modalShade').hidden=true}
 function openModal(kind){
  $('accountMenu').hidden=true;
  $('modalTitle').textContent=kind;
- const body=$('modalContent');body.replaceChildren();
+ const body=$('modalContent');if($('aiMemorySettings').parentElement===body){$('conversation').insertBefore($('aiMemorySettings'),$('messages'));$('aiMemorySettings').hidden=true}body.replaceChildren();
  if(kind==='Usage'){
  const panel=$('usage').querySelector('.usage-panel').cloneNode(true);
  panel.querySelector('#usagePercent').id='modalUsagePercent';
@@ -634,8 +634,10 @@ function openModal(kind){
  body.append(panel);
  const note=document.createElement('p');note.className='muted';note.textContent='Free Plan · No weekly limit. Usage requires a connected AI provider; totals depend on provider reporting.';body.append(note);
  refreshUsage();
+ }else if(kind==='Settings'){
+ const panel=$('aiMemorySettings');panel.hidden=false;body.append(panel);
  }else{
- const p=document.createElement('p');p.className='muted';p.textContent='Account settings and Google sign-in will become available after secure authentication and persistent account storage are configured.';body.append(p);
+ const p=document.createElement('p');p.className='muted';p.textContent='This account feature is not yet available.';body.append(p);
  }
  $('modalShade').hidden=false;
  if(kind==='Usage'&&latestUsage)displayUsage(latestUsage);
