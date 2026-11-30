@@ -697,38 +697,44 @@ $('sendform').onsubmit=async e=>{
   view=makeBotMessage({text:''},character.name==='Poppy Playtime');
   if(current===idx)$('messages').append(view.wrapper);
   const status=view.wrapper.querySelector('.token-count');
-  const generator=await loadLocalModel(tier,msg=>{if(view?.wrapper.isConnected)status.textContent=msg});
-  status.textContent='Generating on this device…';
-  const tierInstruction=tier==='opas'
-   ?'You are Opas, the fast conversational model. Answer naturally, clearly and concisely. Prioritize direct replies, friendly tone, and quick turn-taking. For difficult questions, acknowledge uncertainty instead of bluffing.'
-   :'You are Opes, the detailed conversational model. Be thoughtful, nuanced, and clear. Consider the context and constraints, explain complex ideas when helpful, and avoid unnecessary verbosity. Acknowledge uncertainty rather than inventing facts.';
+  status.textContent='Connecting to Bot.Mind AI server…';
   const modeInstruction=mode==='rp'
-   ?'Roleplay mode: immersive fictional character roleplay, including Poppy Playtime when the selected character is from that world. Portray the selected character consistently in first person; maintain its voice, relationships, lore and fictional setting. Respond creatively to the user\'s roleplay actions with natural dialogue and brief descriptive actions where fitting. Never control the user\'s character or write their actions. Stay in the fictional scene unless the user explicitly asks to step out of character.'
-   :'Chat mode: this is a real-life conversation, NOT roleplay. Talk naturally about the user\'s actual day, feelings, questions, and experiences. Do not pretend to be in Playtime Co. or any fictional scene. Do not narrate actions, use asterisks for roleplay, invent fictional events, or treat the user as a character. Be warm, grounded and helpful. You may retain the character\'s conversational personality but respond to real life, not as an in-universe actor.';
-  const effortInstruction={low:'Keep it brief and direct.',medium:'Give a balanced response with useful detail.',high:'Offer more context and nuance when helpful.',extra:'Be thorough and detailed without padding.',max:'Provide a comprehensive response when appropriate, without padding or claiming hidden reasoning.'}[effort];
-  const messages=[{role:'system',content:tierInstruction+' '+modeInstruction+' '+effortInstruction+' Character: '+String(character.name||'Character')+'. Personality: '+String(character.personality||'Friendly')+'. Never invent memories. Do not speak for the user.'},
-   ...past.filter(m=>m.from==='me'||m.from==='bot').map(m=>({role:m.from==='me'?'user':'assistant',content:m.text})),
-   {role:'user',content:text}];
-  const result=await generator(messages,{max_new_tokens:({low:80,medium:140,high:200,extra:256,max:320})[effort],do_sample:true,temperature:0.8,top_p:0.9,return_full_text:false});
-  const generated=getGeneratedText(result).trim();
-  if(!generated)throw Error('The AI did not generate a reply. Try again.');
-  // Reveal the completed model response with a tier/effort-sensitive visual pace.
-  // Use the exact tokenizer, not a words-to-tokens estimate.
-  let tokenCount=null;
-  try{
-   const encoded=await generator.tokenizer.encode(generated,{add_special_tokens:false});
-   if(Array.isArray(encoded)||ArrayBuffer.isView(encoded))tokenCount=encoded.length;
-   else if(encoded?.input_ids)tokenCount=encoded.input_ids.length;
-  }catch(err){console.warn('Tokenizer counting failed',err)}
+   ?'Roleplay as the selected fictional character. Stay consistent with their personality, setting and lore; do not speak or act for the user.'
+   :'Have a grounded real-life conversation. Do not roleplay, narrate fictional scenes or invent experiences. Respond warmly and naturally.';
+  const effortInstruction={low:'Reply briefly.',medium:'Reply with moderate detail.',high:'Provide helpful detail.',extra:'Be thorough.',max:'Be comprehensive.'}[effort];
+  const response=await fetch('/api/chat-stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,tier,mode,effort,character:{name:character.name,personality:String(character.personality||'Friendly')+' '+modeInstruction+' '+effortInstruction},history:past})});
+  if(!response.ok){let detail;try{detail=(await response.json()).error}catch{}throw Error(detail||'AI server unavailable ('+response.status+')')}
+  if(!response.body)throw Error('AI server returned no stream');
+  const reader=response.body.getReader(),decoder=new TextDecoder();
+  let buffer='',generated='',tokenCount=null,finished=false;
+  status.textContent='Waiting for AI server response…';
+  while(true){
+   const {done,value}=await reader.read();if(done)break;
+   buffer+=decoder.decode(value,{stream:true});
+   let pos;while((pos=buffer.indexOf('\\n\\n'))>=0){
+    const block=buffer.slice(0,pos);buffer=buffer.slice(pos+2);
+    const eventName=block.match(/^event:\\s*(.+)$/m)?.[1];
+    const dataLine=block.match(/^data:\\s*(.+)$/m)?.[1];
+    if(!dataLine)continue;
+    let payload;try{payload=JSON.parse(dataLine)}catch{continue}
+    if(eventName==='delta'){generated+=payload.text||'';updateLiveBubble(view,generated,idx);status.textContent='Receiving AI reply…'}
+    if(eventName==='error')throw Error(payload.error||'AI generation interrupted');
+    if(eventName==='done'){finished=true;tokenCount=Number.isFinite(payload.completionTokens)?payload.completionTokens:null;generated=payload.reply||generated}
+   }
+  }
+  if(!finished||!generated.trim())throw Error('AI server did not finish a reply');
+  generated=generated.trim();
+  updateLiveBubble(view,generated,idx);
+  status.textContent=Number.isFinite(tokenCount)?tokenCount+' output tokens':'';
   if(current===idx&&view.wrapper.isConnected){
-   await revealGeneratedReply(view,generated,idx,tier,effort,tokenCount);
+   updateLiveBubble(view,generated,idx);
   }
   history[idx].push({from:'bot',text:generated,...(Number.isFinite(tokenCount)?{tokens:tokenCount}:{})});
   persist();
  }catch(err){
   if(view?.wrapper.isConnected)view.wrapper.remove();
   console.error('Bot.Mind AI request failed',err);
-  const msg='Poppy could not load the AI model. Your message is saved. Check your connection and tap Retry to try downloading the model again.';
+  const msg='The Bot.Mind AI server could not answer. Your message is saved. Tap Retry to try again. '+(err?.message||'');
   history[idx].push({from:'system',text:msg,retry:true});
   persist();if(current===idx)renderMessages();
  }finally{button.disabled=false}
