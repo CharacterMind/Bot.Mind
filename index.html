@@ -143,6 +143,7 @@ form button{flex-shrink:0}
 .message-action-close{width:100%;border:0;border-radius:24px;background:#373739;color:white;padding:17px;font-size:17px}
 body.in-chat #profileButton{display:none!important}
 .character-details-overlay{position:fixed;inset:0;background:#0009;z-index:350;display:flex;justify-content:flex-end}.character-details-panel{background:#111018;color:#f4eefb;width:min(440px,88vw);height:100%;overflow:auto;padding:24px 18px;box-shadow:-8px 0 40px #0007}.character-details-panel button{display:block;width:100%;padding:13px 15px;margin:9px 0;background:#1c1a24;border:1px solid #37313f;border-radius:12px;color:inherit;text-align:left;font:inherit}.character-details-panel .danger{color:#ff858d}
+.bm-call-overlay{position:fixed;inset:0;z-index:500;background:#12101b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px}.bm-call-overlay h2{margin:0}.bm-call-overlay p{margin:0;text-align:center}.bm-call-overlay button{border:0;border-radius:40px;padding:15px 28px;color:white;font-size:17px}.bm-call-mic{background:#7651be}.bm-call-end{background:#ba3450}
 </style>
 </head>
 <body>
@@ -454,6 +455,73 @@ $('ownerEdit').onclick=()=>{
   c.hiddenFromDiscover=true;c.deletedLocally=true;persist();panel.remove();page('home');render();
  };
 };
+let activeCall=null;
+function endCharacterCall(){
+ if(!activeCall)return;
+ const call=activeCall;activeCall=null;
+ try{call.recognition?.abort()}catch{}
+ if('speechSynthesis'in window)speechSynthesis.cancel();
+ call.overlay.remove();
+}
+function startCharacterCall(){
+ if(current===null)return;
+ endCharacterCall();
+ const idx=current,c=characters[idx];
+ const overlay=document.createElement('div');overlay.className='bm-call-overlay';
+ const title=document.createElement('h2');title.textContent=c.name;
+ const subtitle=document.createElement('p');subtitle.textContent='Voice call · Browser voice (not official game audio)';
+ const status=document.createElement('p');status.textContent='Tap the microphone to talk';
+ const transcript=document.createElement('p');transcript.style.cssText='max-width:340px;text-align:center;color:#c9bed7;min-height:60px';transcript.textContent='Poppy will respond using the current Bot.Mind AI.';
+ if(c.image){const img=document.createElement('img');img.src=c.image;img.alt='';img.style.cssText='width:130px;height:130px;object-fit:cover;border-radius:50%;border:3px solid #9d6fe3';overlay.append(img)}
+ const mic=document.createElement('button');mic.textContent='🎙 Talk';mic.className='bm-call-mic';
+ const end=document.createElement('button');end.textContent='☎ End call';end.className='bm-call-end';
+ overlay.append(title,subtitle,status,transcript,mic,end);document.body.append(overlay);
+ const call={overlay,recognition:null};activeCall=call;
+ const speak=text=>{
+  if(!activeCall||activeCall!==call)return;
+  if(!('speechSynthesis'in window)){status.textContent='Voice playback unavailable';return}
+  speechSynthesis.cancel();
+  const utterance=new SpeechSynthesisUtterance(text);
+  utterance.lang='en-US';utterance.rate=1.02;utterance.pitch=1.22;
+  const voices=speechSynthesis.getVoices();utterance.voice=voices.find(v=>/female|samantha|zira|google us english/i.test(v.name)&&v.lang.startsWith('en'))||voices.find(v=>v.lang.startsWith('en'))||null;
+  status.textContent=c.name+' is speaking…';
+  utterance.onend=()=>{if(activeCall===call)status.textContent='Tap the microphone to talk'};
+  utterance.onerror=()=>{if(activeCall===call)status.textContent='Audio unavailable; tap to try again'};
+  speechSynthesis.speak(utterance);
+ };
+ mic.onclick=()=>{
+  if(activeCall!==call)return;
+  if(call.recognition){try{call.recognition.stop()}catch{}return}
+  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SpeechRecognition){status.textContent='Speech recognition is unavailable in this browser. Try Chrome on Android.';return}
+  speechSynthesis?.cancel();
+  const recognition=new SpeechRecognition();call.recognition=recognition;
+  recognition.lang='en-US';recognition.interimResults=false;recognition.continuous=false;
+  status.textContent='Listening…';mic.textContent='■ Stop listening';
+  recognition.onresult=e=>{
+   const heard=Array.from(e.results).map(r=>r[0]?.transcript||'').join(' ').trim();
+   if(!heard||activeCall!==call||current!==idx)return;
+   transcript.textContent='You: '+heard;
+   status.textContent='Waiting for '+c.name+'…';
+   const before=(history[idx]||[]).length;
+   $('message').value=heard;
+   $('sendform').requestSubmit();
+   let attempts=0;
+   const check=setInterval(()=>{
+    if(activeCall!==call){clearInterval(check);return}
+    const newer=(history[idx]||[]).slice(before);
+    const reply=newer.findLast(m=>m.from==='bot');
+    if(reply){clearInterval(check);transcript.textContent=c.name+': '+reply.text;speak(reply.text)}
+    else if(newer.some(m=>m.from==='system'&&m.retry)){clearInterval(check);status.textContent='AI unavailable. Try talking again.'}
+    else if(++attempts>90){clearInterval(check);status.textContent='Response timed out. Try again.'}
+   },1000);
+  };
+  recognition.onerror=e=>{if(activeCall===call)status.textContent='Microphone: '+e.error};
+  recognition.onend=()=>{call.recognition=null;mic.textContent='🎙 Talk';if(activeCall===call&&status.textContent==='Listening…')status.textContent='Tap the microphone to try again'};
+  try{recognition.start()}catch{call.recognition=null;status.textContent='Could not start microphone'}
+ };
+ end.onclick=endCharacterCall;
+}
 function openCharacterDetails(){
  if(current===null)return;
  if(document.querySelector('.character-details-overlay')){document.querySelector('.character-details-overlay').remove();$('characterDetailsToggle').setAttribute('aria-expanded','false');return;}
@@ -468,9 +536,9 @@ function openCharacterDetails(){
  if(c.image){const img=document.createElement('img');img.src=c.image;img.alt='';img.style.cssText='width:90px;height:90px;object-fit:cover;border-radius:16px';head.append(img)}
  const title=document.createElement('div');const h=document.createElement('h2');h.textContent=c.name;h.style.margin='0';title.append(h);
  const sub=document.createElement('p');sub.textContent=c.tagline||c.description||'Character on Bot.Mind';sub.style.cssText='color:#999;font-size:13px';title.append(sub);head.append(title);panel.append(head);
- const friendship=document.createElement('div');friendship.style.cssText='padding:18px;border:1px solid #35303d;border-radius:14px;margin:18px 0;color:#b7a8c9';friendship.textContent='FRIENDSHIP · Just getting started';panel.append(friendship);
+ const friendship=document.createElement('div');friendship.style.cssText='padding:18px;border:1px solid #35303d;border-radius:14px;margin:18px 0;color:#b7a8c9';friendship.textContent='FRIENDSHIP · Coming soon';panel.append(friendship);
  add('💬  New chat',()=>{if(!confirm('Start a new chat with this character?'))return;history[current]=[{from:'bot',text:c.greeting||'Hello!'}];persist();renderMessages();overlay.remove()});
- add('🎙  Voice · Coming soon',()=>{},'');
+ add('📞  Call character',()=>{closeDetails();startCharacterCall()});
  add('◷  History',()=>{overlay.remove();page('chats');render()});
  if(owner){
   add('✎  Edit character',()=>{overlay.remove();$('ownerEdit').click()});
