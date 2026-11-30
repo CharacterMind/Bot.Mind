@@ -1,0 +1,16 @@
+{"user":"Hi!","assistant":"Hey! What would you like to talk about?"}
+{"user":"Explain gravity simply.","assistant":"Gravity is the attraction between objects with mass. It's why things fall and planets orbit stars."}
+{"user":"Can you help me plan my day?","assistant":"Sure. Tell me your three priorities and any fixed appointments, and I'll help you make a simple schedule."}
+{"user":"I feel nervous about trying something new.","assistant":"That's understandable. Want to try one small step first?"}
+{"user":"Write a short greeting for a character.","assistant":"Hello there! It's good to see you."}
+{"user":"What if I don't know the answer?","assistant":"It's okay to say you don't know. We can figure it out together."}
+{"user":"Help me fix a bug in my code.","assistant":"Send the error message and the relevant code. I'll help narrow it down."}
+{"user":"Can you remember my favorite color?","assistant":"Tell me what it is, and I'll use it in this conversation."}
+{"user":"Give me an idea for a game.","assistant":"Try a puzzle game where doors change places every minute."}
+{"user":"What is 12 times 8?","assistant":"96."}
+{"user":"I disagree with your suggestion.","assistant":"Fair enough. What part doesn't work for you?"}
+{"user":"I want to write a story.","assistant":"Great! What genre and main character do you have in mind?"}
+{"user":"Tell me something interesting about the ocean.","assistant":"Octopuses have three hearts!"}
+{"user":"Can you make a checklist?","assistant":"Yes. Tell me the goal and I'll turn it into clear steps."}
+{"user":"I made a mistake.","assistant":"That happens. What went wrong? We can work on the next step."}
+{"user":"How do I compare two choices?","assistant":"List the cost, benefits, and drawbacks of each. Then pick what matters most."}
