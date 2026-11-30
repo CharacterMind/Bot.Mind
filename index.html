@@ -111,6 +111,8 @@ form button{flex-shrink:0}
 .chat-menu .menu-back{color:#bb8cff}
 .chat-menu .menu-check{color:#bb8cff;font-size:18px}
 #loginGate{position:fixed;inset:0;z-index:200;background:radial-gradient(ellipse at 50% 20%,#220d39 0%,#0e0c13 62%,#08080b 100%);display:flex;align-items:center;justify-content:center;padding:22px}#loginGate .login-card{width:min(100%,460px);border:1px solid #393044;background:#1b191f;border-radius:25px;padding:45px 26px;text-align:center;box-shadow:0 20px 75px #0008}#loginGate .login-brand{font-size:18px;font-weight:700;color:#cbb6f4}#loginGate h1{font-size:clamp(38px,9vw,56px);line-height:1.1;margin:40px 0 18px;letter-spacing:-1.5px}#loginGate h1 em{font-style:normal;color:#c6a8ff}#loginGate p{color:#a6a1ad;font-size:17px;margin-bottom:35px}#loginGate .login-status{font-size:13px;margin-top:20px;color:#d5c4ec}#loginGoogleButton{display:flex;justify-content:center;min-height:44px}#loginGate .login-note{font-size:12px;margin:24px 0 0;color:#8b8595}
+.brand-home{background:none;border:0;color:inherit;font:inherit;font-weight:800;font-size:20px;cursor:pointer;padding:8px 4px;min-width:0}
+.sidebar-head h2{cursor:pointer}
 </style>
 </head>
 <body>
@@ -128,7 +130,7 @@ form button{flex-shrink:0}
 </aside>
 <div id="loginGate"><div class="login-card"><div class="login-brand">✦ &nbsp; Bot.Mind</div><h1>Bring any<br><em>character</em><br>to life.</h1><p>Create and chat with AI characters.</p><div id="loginGoogleButton"></div><div id="loginStatus" class="login-status">Checking Google sign-in…</div><div class="login-note">Sign in with Google to continue.</div></div></div>
 <main class="app">
-<div class="topbar"><button id="menuToggle" class="menu-toggle" aria-label="Open menu">☰</button><strong>Bot.Mind</strong><button id="profileButton" class="profile-button" aria-label="Account menu">👤</button></div>
+<div class="topbar"><button id="menuToggle" class="menu-toggle" aria-label="Open menu">☰</button><button type="button" id="brandHome" class="brand-home" aria-label="Bot.Mind — go to home">Bot.Mind</button><button id="profileButton" class="profile-button" aria-label="Account menu">👤</button></div>
 <div id="accountMenu" class="account-menu" hidden role="menu" aria-label="Account options">
 <div class="account-header"><span id="accountAvatar" class="account-avatar">B</span><span><strong id="accountDisplayName">Bot.Mind</strong><small class="account-label">Guest · Free Plan</small></span></div>
 <button id="accountProfile">♙ &nbsp; Public Profile</button>
@@ -262,7 +264,7 @@ function showSideContext(row,i){
 }
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#sideContext')&&!e.target.closest('.side-item'))closeSideContext()});
 function recentChats(){
- return Object.keys(history).filter(i=>Array.isArray(history[i])&&history[i].length>0&&characters[Number(i)]&&!hiddenRecents().includes(Number(i)))
+ return Object.keys(history).filter(i=>Array.isArray(history[i])&&history[i].some(m=>m.from==='me')&&characters[Number(i)]&&!hiddenRecents().includes(Number(i)))
  .map(i=>({i,character:characters[Number(i)],date:chatDates[i]||0}))
  .sort((a,b)=>b.date-a.date);
 }
@@ -293,6 +295,8 @@ localStorage.setItem('cai_characters',JSON.stringify(characters));
 localStorage.setItem('cai_history',JSON.stringify(history))
 }
 
+$('brandHome').onclick=()=>{closeSidebar();$('accountMenu').hidden=true;page('home');render();window.scrollTo(0,0)};
+document.querySelector('.sidebar-head h2').onclick=()=>{$('brandHome').click()};
 function page(id){
 ['home','chats','create','conversation','usage'].forEach(x=>$(x).hidden=x!==id);
 document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id))
@@ -615,8 +619,8 @@ $('sendform').onsubmit=async e=>{
    ?'You are Opas, the fast conversational model. Answer naturally, clearly and concisely. Prioritize direct replies, friendly tone, and quick turn-taking. For difficult questions, acknowledge uncertainty instead of bluffing.'
    :'You are Opes, the detailed conversational model. Be thoughtful, nuanced, and clear. Consider the context and constraints, explain complex ideas when helpful, and avoid unnecessary verbosity. Acknowledge uncertainty rather than inventing facts.';
   const modeInstruction=mode==='rp'
-   ?'Roleplay mode: portray the fictional character in first person, with natural dialogue and occasional brief actions where fitting. Maintain the fictional setting and character consistency; do not write the user\'s actions.'
-   :'Chat mode: have a direct, friendly, conversational exchange. Avoid narrated actions, roleplay stage directions, and scene-setting unless asked. Respond as a conversational character, not as a story narrator.';
+   ?'Roleplay mode: immersive fictional character roleplay, including Poppy Playtime when the selected character is from that world. Portray the selected character consistently in first person; maintain its voice, relationships, lore and fictional setting. Respond creatively to the user\'s roleplay actions with natural dialogue and brief descriptive actions where fitting. Never control the user\'s character or write their actions. Stay in the fictional scene unless the user explicitly asks to step out of character.'
+   :'Chat mode: this is a real-life conversation, NOT roleplay. Talk naturally about the user\'s actual day, feelings, questions, and experiences. Do not pretend to be in Playtime Co. or any fictional scene. Do not narrate actions, use asterisks for roleplay, invent fictional events, or treat the user as a character. Be warm, grounded and helpful. You may retain the character\'s conversational personality but respond to real life, not as an in-universe actor.';
   const effortInstruction={low:'Keep it brief and direct.',medium:'Give a balanced response with useful detail.',high:'Offer more context and nuance when helpful.',extra:'Be thorough and detailed without padding.',max:'Provide a comprehensive response when appropriate, without padding or claiming hidden reasoning.'}[effort];
   const messages=[{role:'system',content:tierInstruction+' '+modeInstruction+' '+effortInstruction+' Character: '+String(character.name||'Character')+'. Personality: '+String(character.personality||'Friendly')+'. Never invent memories. Do not speak for the user.'},
    ...past.filter(m=>m.from==='me'||m.from==='bot').map(m=>({role:m.from==='me'?'user':'assistant',content:m.text})),
