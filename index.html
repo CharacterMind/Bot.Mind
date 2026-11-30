@@ -499,7 +499,7 @@ function renderMessages(){
  $('messages').replaceChildren();
  (history[current]||[]).forEach(m=>{
   if(m.from==='me'){const d=document.createElement('div');d.className='bubble mine';d.textContent=m.text;$('messages').append(d)}
-  else if(m.from==='system'){const d=document.createElement('div');d.className='muted';d.textContent=m.text;$('messages').append(d)}else{const v=makeBotMessage(m,characters[current]?.name==='Poppy Playtime');if(Number.isFinite(m.tokens))v.wrapper.querySelector('.token-count').textContent=m.tokens+' output tokens · exact';else v.wrapper.querySelector('.token-count').textContent='';$('messages').append(v.wrapper)}
+  else if(m.from==='system'){const d=document.createElement('div');d.className='muted';d.textContent=m.text;if(m.retry){const retry=document.createElement('button');retry.type='button';retry.textContent='Retry AI reply';retry.style.cssText='display:block;margin-top:10px;padding:9px 14px;background:#7d4bd4;color:white;border:0;border-radius:10px';retry.onclick=()=>{if(current===null)return;const h=history[current];const last=h.findLastIndex(x=>x.from==='me');if(last<0)return;const original=h[last].text;h.splice(last);persist();renderMessages();$('message').value=original;$('sendform').requestSubmit()};d.append(retry)}$('messages').append(d)}else{const v=makeBotMessage(m,characters[current]?.name==='Poppy Playtime');if(Number.isFinite(m.tokens))v.wrapper.querySelector('.token-count').textContent=m.tokens+' output tokens · exact';else v.wrapper.querySelector('.token-count').textContent='';$('messages').append(v.wrapper)}
  });
 }
 async function animateReply(message,characterIndex){
@@ -614,13 +614,26 @@ async function loadLocalModel(tier,onStatus){
  if(loadingPromise)return loadingPromise.then(()=>loadLocalModel(tier,onStatus));
  loadingPromise=(async()=>{
   onStatus('Downloading AI model on first use. This can take several minutes and use substantial storage.');
-  const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
+  let transformers;
+  try{transformers=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1')}
+  catch(firstError){
+   onStatus('Primary AI library unavailable. Trying backup download source…');
+   transformers=await import('https://esm.sh/@huggingface/transformers@3.8.1');
+  }
+  const {pipeline,env}=transformers;
   env.allowLocalModels=false;
-  const generator=await pipeline('text-generation',LOCAL_MODELS[tier],{device:'wasm',dtype:'q4',progress_callback:p=>{
-   if(p.status==='progress'&&Number.isFinite(p.progress))onStatus('Loading AI model · '+Math.round(p.progress)+'%');
-  }});
-  localGenerator=generator;loadedTier=tier;
-  return generator;
+  let lastError;
+  for(let attempt=1;attempt<=2;attempt++){
+   try{
+    if(attempt>1)onStatus('AI model download interrupted. Retrying…');
+    const generator=await pipeline('text-generation',LOCAL_MODELS[tier],{device:'wasm',dtype:'q4',progress_callback:p=>{
+     if(p.status==='progress'&&Number.isFinite(p.progress))onStatus('Loading AI model · '+Math.round(p.progress)+'%');
+    }});
+    localGenerator=generator;loadedTier=tier;
+    return generator;
+   }catch(err){lastError=err;console.warn('AI model load attempt '+attempt+' failed',err)}
+  }
+  throw new Error('AI model download failed after retry: '+(lastError?.message||'Network or browser storage error'));
  })();
  try{return await loadingPromise}finally{loadingPromise=null}
 }
@@ -676,8 +689,9 @@ $('sendform').onsubmit=async e=>{
   persist();
  }catch(err){
   if(view?.wrapper.isConnected)view.wrapper.remove();
-  const msg='Local AI unavailable: '+(err?.message||String(err))+'. Try Opas on a device with more free memory, or use a compatible desktop browser.';
-  history[idx].push({from:'system',text:msg});
+  console.error('Bot.Mind AI request failed',err);
+  const msg='Poppy could not load the AI model. Your message is saved. Check your connection and tap Retry to try downloading the model again.';
+  history[idx].push({from:'system',text:msg,retry:true});
   persist();if(current===idx)renderMessages();
  }finally{button.disabled=false}
 };
