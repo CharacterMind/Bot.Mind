@@ -32,6 +32,15 @@ const AI_BASE_URL=process.env.AI_BASE_URL||"";
 const AI_MODELS={opas:process.env.OPAS_MODEL||"botmind-opas",opes:process.env.OPES_MODEL||"botmind-opes"};
 const AI_API_KEY=process.env.AI_API_KEY||"";
 const DEFAULT_TIER="opas";
+const GOOGLE_CLIENT_ID=process.env.GOOGLE_CLIENT_ID||"";
+const accounts=new Map();
+function parseCookie(req,name){const m=(req.headers.cookie||"").match(new RegExp("(?:^|;\\\\s*)"+name+"=([a-f0-9]{64})"));return m?m[1]:null}
+function accountFor(req){const id=parseCookie(req,"bm_auth");return id?accounts.get(id):null}
+function readJsonBody(req,res,done){
+ let raw="";req.on("data",c=>{raw+=c;if(Buffer.byteLength(raw)>8192)req.destroy()});
+ req.on("end",()=>{try{done(JSON.parse(raw))}catch{json(res,400,{error:"Invalid JSON"})}});
+}
+
 function persona(character){
  const name=String(character.name||"Character").slice(0,80);
  const personality=String(character.personality||"Friendly").slice(0,1200);
@@ -80,6 +89,30 @@ async function streamChat(req,res,data,state){
 }
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, "http://localhost").pathname;
+  if(req.method==="GET"&&pathname==="/api/auth/config")return json(res,200,{googleClientId:GOOGLE_CLIENT_ID,enabled:!!GOOGLE_CLIENT_ID});
+  if(req.method==="GET"&&pathname==="/api/auth/me"){const user=accountFor(req);return json(res,200,{user:user||null})}
+  if(req.method==="POST"&&pathname==="/api/auth/google"){
+   if(!GOOGLE_CLIENT_ID)return json(res,503,{error:"Google sign-in is not configured"});
+   return readJsonBody(req,res,async body=>{
+    if(typeof body.credential!=="string"||body.credential.length>8192)return json(res,400,{error:"Missing Google credential"});
+    try{
+     const response=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(body.credential),{signal:AbortSignal.timeout(8000)});
+     if(!response.ok)return json(res,401,{error:"Google credential rejected"});
+     const info=await response.json();
+     if(info.aud!==GOOGLE_CLIENT_ID||!["accounts.google.com","https://accounts.google.com"].includes(info.iss)||Number(info.exp)*1000<=Date.now()||!info.sub)return json(res,401,{error:"Invalid Google credential"});
+     const token=crypto.randomBytes(32).toString("hex");
+     const user={id:info.sub,name:String(info.name||"Google user").slice(0,100),picture:typeof info.picture==="string"?info.picture:""};
+     accounts.set(token,user);
+     res.setHeader("Set-Cookie","bm_auth="+token+"; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800"+(req.headers["x-forwarded-proto"]==="https"?"; Secure":""));
+     return json(res,200,{user});
+    }catch{return json(res,502,{error:"Unable to verify Google sign-in"})}
+   });
+  }
+  if(req.method==="POST"&&pathname==="/api/auth/logout"){
+   const token=parseCookie(req,"bm_auth");if(token)accounts.delete(token);
+   res.setHeader("Set-Cookie","bm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"+(req.headers["x-forwarded-proto"]==="https"?"; Secure":""));
+   return json(res,200,{user:null});
+  }
   if (req.method === "GET" && pathname === "/api/usage") return json(res,200,usage(getSession(req,res)));
   if (req.method === "GET" && pathname === "/api/health") return json(res, 200, {ok:true, app:"Bot.Mind", engine:AI_BASE_URL?"self-hosted-ai":"not-configured",tiers:["opas","opes"]});
   if (req.method === "POST" && pathname === "/api/chat-stream") {
