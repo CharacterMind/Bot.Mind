@@ -122,9 +122,9 @@ form button{flex-shrink:0}
 #conversation #sendform .send-arrow{flex:0 0 58px;width:58px;height:58px;display:grid;place-items:center;border:0;border-radius:50%;background:#8e52ed;color:#fff;padding:15px;cursor:pointer}
 #conversation #sendform .send-arrow svg{width:29px;height:29px}
 #conversation #sendform .send-arrow:disabled{opacity:.5;cursor:wait}
-#conversation #sendform .voice-mute{flex:0 0 42px;width:42px;height:42px;border:1px solid #3b3645;border-radius:50%;background:#15131b;color:#847b94;font-size:19px;cursor:not-allowed}
+
 #conversation .chat-controls{margin:5px 0 8px}
-@media(max-width:380px){#conversation #sendform{gap:8px}#conversation #sendform .send-arrow{flex-basis:50px;width:50px;height:50px}#conversation #sendform #message{min-height:52px;padding:12px 15px}#conversation #sendform .voice-mute{flex-basis:36px;width:36px;height:36px}}
+@media(max-width:380px){#conversation #sendform{gap:8px}#conversation #sendform .send-arrow{flex-basis:50px;width:50px;height:50px}#conversation #sendform #message{min-height:52px;padding:12px 15px}}
 </style>
 </head>
 <body>
@@ -198,7 +198,7 @@ form button{flex-shrink:0}
 <div class="chat-heading"><img id="chatavatar" class="avatar" alt="Character portrait" hidden><h1 id="chatname"></h1><button id="ownerEdit" type="button" hidden style="padding:9px;border-radius:10px;background:#393045;color:white;border:1px solid #675878">✎</button><button id="poppyPhotoButton" type="button" style="margin-left:auto;background:#292530;color:#c5a5f8;border:1px solid #554569;border-radius:10px;padding:7px 10px" hidden>Set Poppy photo</button><input id="poppyPhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>
 <select id="modelTier" hidden aria-label="Selected AI model"><option value="opas">Opas</option><option value="opes">Opes</option></select><div id="messages"></div>
 <form id="sendform">
-<button type="button" id="voiceMute" class="voice-mute" aria-label="Voice muted" title="Voice is not enabled" disabled>◀̸</button>
+
 <input id="message" placeholder="Message Poppy..." autocomplete="off" aria-label="Message character">
 <button class="send-arrow" type="submit" aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4L22 12 3 20l3-7 9-1-9-1z" fill="currentColor"/></svg></button>
 </form>
@@ -207,7 +207,7 @@ form button{flex-shrink:0}
 <div id="modelChoices"><div class="menu-title">Choose model</div><button type="button" data-model="opas"><span>⚡ Opas<small>Fastest for quick chats</small></span><span class="menu-check" data-check="opas">✓</span></button><button type="button" data-model="opes"><span>✦ Opes<small>More detailed responses · needs more memory</small></span><span class="menu-check" data-check="opes" hidden>✓</span></button><button type="button" id="effortOpen"><span>Effort<small id="effortPreview">Low</small></span><span>›</span></button></div>
 <div id="effortChoices" hidden><button type="button" id="effortBack" class="menu-back">‹ Models</button><div class="menu-title">Response effort · longer replies use more tokens</div><button type="button" data-effort="low"><span>Low<small>A few quick sentences</small></span><span class="menu-check" data-effort-check="low">✓</span></button><button type="button" data-effort="medium"><span>Medium<small>One or two paragraphs · Recommended</small></span><span class="menu-check" data-effort-check="medium" hidden>✓</span></button><button type="button" data-effort="high"><span>High<small>More detailed answer</small></span><span class="menu-check" data-effort-check="high" hidden>✓</span></button><button type="button" data-effort="extra"><span>Extra<small>Longer answer, if supported</small></span><span class="menu-check" data-effort-check="extra" hidden>✓</span></button><button type="button" data-effort="max"><span>Max<small>Longest response; higher token usage</small></span><span class="menu-check" data-effort-check="max" hidden>✓</span></button></div>
 </div><button type="button" id="modelMenuToggle" class="model-trigger" aria-haspopup="true" aria-expanded="false">⚡ Opas ▾</button><span class="sep">·</span><button type="button" id="modeToggle" class="mode-toggle" aria-label="Switch between roleplay and chat">RP</button><span class="sep">·</span><span aria-hidden="true">🔔</span></div>
-<p class="muted" style="font-size:12px">AI replies run locally on your device. First use downloads a large open-weight model. Opas and Opes are not yet custom-trained; device memory and browser compatibility vary.</p>
+
 </section>
 </main>
 
