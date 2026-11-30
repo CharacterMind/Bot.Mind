@@ -86,6 +86,22 @@ form button{flex-shrink:0}
 .sidebar .side-item .avatar{width:39px;height:39px}
 .sidebar .side-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sidebar .side-empty{padding:12px}
+
+/* Compact bottom model / conversation mode picker */
+.chat-controls{display:flex;align-items:center;justify-content:center;gap:8px;margin:10px 0 5px;position:relative;font-size:14px;color:#c7c4d0}
+.chat-controls button{border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;padding:8px 10px;border-radius:11px}
+.chat-controls button:hover,.chat-controls button:focus-visible{background:#2d2935}
+.chat-controls .mode-toggle{color:#bb8cff;font-weight:700}
+.chat-controls .model-trigger{font-weight:600}
+.chat-controls .sep{color:#77717f}
+.chat-menu{position:absolute;z-index:15;bottom:100%;left:50%;transform:translateX(-50%);width:min(350px,calc(100vw - 45px));padding:8px;background:#1b1922;border:1px solid #3d374b;border-radius:17px;box-shadow:0 15px 40px #0009;color:#f6f3fa}
+.chat-menu[hidden]{display:none!important}
+.chat-menu button{display:flex;width:100%;text-align:left;align-items:center;justify-content:space-between;gap:10px;padding:13px 14px;border-radius:11px}
+.chat-menu button.selected{background:#2b2536}
+.chat-menu small{display:block;font-size:12px;color:#a7a1b3;margin-top:4px;line-height:1.35}
+.chat-menu .menu-title{font-size:13px;color:#b8b1c3;padding:10px 14px 4px}
+.chat-menu .menu-back{color:#bb8cff}
+.chat-menu .menu-check{color:#bb8cff;font-size:18px}
 </style>
 </head>
 <body>
@@ -142,7 +158,11 @@ form button{flex-shrink:0}
 
 <section id="conversation" hidden>
 <div class="chat-heading"><img id="chatavatar" class="avatar" alt="Character portrait" hidden><h1 id="chatname"></h1></div>
-<div class="field"><label for="modelTier">AI model</label><select id="modelTier" aria-label="Choose AI model" style="width:100%;background:#292929;color:white;border:1px solid #444;border-radius:12px;padding:12px"><option value="opas">Opas · Fast</option><option value="opes">Opes · Detailed</option></select></div><div class="usage-panel" style="padding:14px;margin-top:12px"><strong>AI memory settings</strong><p class="muted" style="font-size:12px">Choose which local AI model can load. This is a memory preference, not a guaranteed RAM cap. Your full saved conversation history is preserved; model context is limited by the model and device.</p>
+<select id="modelTier" hidden aria-label="Selected AI model"><option value="opas">Opas</option><option value="opes">Opes</option></select><div class="chat-controls" id="chatControls">
+<div id="chatModelMenu" class="chat-menu" hidden role="group" aria-label="Model and effort selection">
+<div id="modelChoices"><div class="menu-title">Choose model</div><button type="button" data-model="opas"><span>⚡ Opas<small>Fastest for quick chats</small></span><span class="menu-check" data-check="opas">✓</span></button><button type="button" data-model="opes"><span>✦ Opes<small>More detailed responses · needs more memory</small></span><span class="menu-check" data-check="opes" hidden>✓</span></button><button type="button" id="effortOpen"><span>Effort<small id="effortPreview">Low</small></span><span>›</span></button></div>
+<div id="effortChoices" hidden><button type="button" id="effortBack" class="menu-back">‹ Models</button><div class="menu-title">Response effort · longer replies use more tokens</div><button type="button" data-effort="low"><span>Low<small>A few quick sentences</small></span><span class="menu-check" data-effort-check="low">✓</span></button><button type="button" data-effort="medium"><span>Medium<small>One or two paragraphs · Recommended</small></span><span class="menu-check" data-effort-check="medium" hidden>✓</span></button><button type="button" data-effort="high"><span>High<small>More detailed answer</small></span><span class="menu-check" data-effort-check="high" hidden>✓</span></button><button type="button" data-effort="extra"><span>Extra<small>Longer answer, if supported</small></span><span class="menu-check" data-effort-check="extra" hidden>✓</span></button><button type="button" data-effort="max"><span>Max<small>Longest response; higher token usage</small></span><span class="menu-check" data-effort-check="max" hidden>✓</span></button></div>
+</div><button type="button" id="modelMenuToggle" class="model-trigger" aria-haspopup="true" aria-expanded="false">⚡ Opas ▾</button><span class="sep">·</span><button type="button" id="modeToggle" class="mode-toggle" aria-label="Switch between roleplay and chat">RP</button><span class="sep">·</span><span aria-hidden="true">🔔</span></div><div class="usage-panel" style="padding:14px;margin-top:12px"><strong>AI memory settings</strong><p class="muted" style="font-size:12px">Choose which local AI model can load. This is a memory preference, not a guaranteed RAM cap. Your full saved conversation history is preserved; model context is limited by the model and device.</p>
 <div class="field"><label for="ramBudget">Device memory preference</label><select id="ramBudget" style="width:100%;padding:11px;background:#292929;color:white;border:1px solid #444;border-radius:10px"><option value="1024">Conservative · Opas only</option><option value="2048">Balanced · Opas only</option><option value="4096">Extended · Allow Opes</option></select></div>
 <p id="localUsageStatus" class="muted" style="font-size:12px"></p><button id="unloadModel" type="button" class="usage-nav">Unload AI model from memory</button></div><div id="messages"></div>
 <form id="sendform">
@@ -370,6 +390,38 @@ function updateLiveBubble(view,text,characterIndex){
 // Browser-local inference: the user's device performs real neural-network generation.
 // This is an unmodified open-weight model until a separately trained adapter is exported.
 let localGenerator=null,loadedTier=null,loadingPromise=null;
+const CHAT_PREF_KEY='bm_chat_preferences_v1';
+let chatPrefs={model:'opas',mode:'rp',effort:'low'};
+try{chatPrefs={...chatPrefs,...JSON.parse(localStorage.getItem(CHAT_PREF_KEY)||'{}')}}catch{}
+if(!['opas','opes'].includes(chatPrefs.model))chatPrefs.model='opas';
+if(!['rp','chat'].includes(chatPrefs.mode))chatPrefs.mode='rp';
+if(!['low','medium','high','extra','max'].includes(chatPrefs.effort))chatPrefs.effort='low';
+function refreshChatControls(){
+ $('modelTier').value=chatPrefs.model;
+ $('modelMenuToggle').textContent=(chatPrefs.model==='opas'?'⚡ Opas':'✦ Opes')+' ▾';
+ $('modeToggle').textContent=chatPrefs.mode==='rp'?'RP':'Chat';
+ $('modeToggle').title=chatPrefs.mode==='rp'?'Roleplay mode; tap for Chat':'Chat mode; tap for RP';
+ $('effortPreview').textContent=chatPrefs.effort.charAt(0).toUpperCase()+chatPrefs.effort.slice(1);
+ document.querySelectorAll('[data-check]').forEach(el=>el.hidden=el.dataset.check!==chatPrefs.model);
+ document.querySelectorAll('[data-effort-check]').forEach(el=>el.hidden=el.dataset.effortCheck!==chatPrefs.effort);
+}
+function saveChatPrefs(){localStorage.setItem(CHAT_PREF_KEY,JSON.stringify(chatPrefs));refreshChatControls()}
+function closeChatMenu(){
+ $('chatModelMenu').hidden=true;$('modelMenuToggle').setAttribute('aria-expanded','false');
+ $('modelChoices').hidden=false;$('effortChoices').hidden=true;
+}
+$('modelMenuToggle').onclick=()=>{
+ const opening=$('chatModelMenu').hidden;
+ if(opening){$('chatModelMenu').hidden=false;$('modelMenuToggle').setAttribute('aria-expanded','true')}
+ else closeChatMenu();
+};
+$('modeToggle').onclick=()=>{chatPrefs.mode=chatPrefs.mode==='rp'?'chat':'rp';saveChatPrefs()};
+document.querySelectorAll('[data-model]').forEach(el=>el.onclick=()=>{chatPrefs.model=el.dataset.model;saveChatPrefs();closeChatMenu()});
+$('effortOpen').onclick=()=>{$('modelChoices').hidden=true;$('effortChoices').hidden=false};
+$('effortBack').onclick=()=>{$('modelChoices').hidden=false;$('effortChoices').hidden=true};
+document.querySelectorAll('[data-effort]').forEach(el=>el.onclick=()=>{chatPrefs.effort=el.dataset.effort;saveChatPrefs();closeChatMenu()});
+document.addEventListener('pointerdown',event=>{if(!$('chatControls').contains(event.target))closeChatMenu()});
+refreshChatControls();
 const RESOURCE_KEY='bm_local_resources_v1';
 function getResourceSettings(){
  let stored={};try{stored=JSON.parse(localStorage.getItem(RESOURCE_KEY))||{}}catch{}
@@ -415,7 +467,7 @@ $('sendform').onsubmit=async e=>{
  e.preventDefault();
  const text=$('message').value.trim();
  if(!text||current===null)return;
- const idx=current,character=characters[idx],tier=$('modelTier').value;
+ const idx=current,character=characters[idx],tier=chatPrefs.model,mode=chatPrefs.mode,effort=chatPrefs.effort;
  const settings=getResourceSettings();
  // Keep all conversation messages saved; the model only sees the most recent
  // portion that can fit its finite context window.
@@ -434,10 +486,14 @@ $('sendform').onsubmit=async e=>{
   const tierInstruction=tier==='opas'
    ?'You are Opas, the fast conversational model. Answer naturally, clearly and concisely. Prioritize direct replies, friendly tone, and quick turn-taking. For difficult questions, acknowledge uncertainty instead of bluffing.'
    :'You are Opes, the detailed conversational model. Be thoughtful, nuanced, and clear. Consider the context and constraints, explain complex ideas when helpful, and avoid unnecessary verbosity. Acknowledge uncertainty rather than inventing facts.';
-  const messages=[{role:'system',content:tierInstruction+' Roleplay as '+String(character.name||'Character')+'. Personality: '+String(character.personality||'Friendly')+'. Stay consistent with this character. Never invent memories. Do not speak for the user.'},
+  const modeInstruction=mode==='rp'
+   ?'Roleplay mode: portray the fictional character in first person, with natural dialogue and occasional brief actions where fitting. Maintain the fictional setting and character consistency; do not write the user\'s actions.'
+   :'Chat mode: have a direct, friendly, conversational exchange. Avoid narrated actions, roleplay stage directions, and scene-setting unless asked. Respond as a conversational character, not as a story narrator.';
+  const effortInstruction={low:'Keep it brief and direct.',medium:'Give a balanced response with useful detail.',high:'Offer more context and nuance when helpful.',extra:'Be thorough and detailed without padding.',max:'Provide a comprehensive response when appropriate, without padding or claiming hidden reasoning.'}[effort];
+  const messages=[{role:'system',content:tierInstruction+' '+modeInstruction+' '+effortInstruction+' Character: '+String(character.name||'Character')+'. Personality: '+String(character.personality||'Friendly')+'. Never invent memories. Do not speak for the user.'},
    ...past.filter(m=>m.from==='me'||m.from==='bot').map(m=>({role:m.from==='me'?'user':'assistant',content:m.text})),
    {role:'user',content:text}];
-  const result=await generator(messages,{max_new_tokens:tier==='opes'?180:110,do_sample:true,temperature:0.8,top_p:0.9,return_full_text:false});
+  const result=await generator(messages,{max_new_tokens:({low:80,medium:140,high:200,extra:256,max:320})[effort],do_sample:true,temperature:0.8,top_p:0.9,return_full_text:false});
   const generated=getGeneratedText(result).trim();
   if(!generated)throw Error('The AI did not generate a reply. Try again.');
   if(current===idx&&view.wrapper.isConnected)updateLiveBubble(view,generated,idx);
