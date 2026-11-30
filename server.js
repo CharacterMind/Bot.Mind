@@ -91,11 +91,11 @@ const server = http.createServer((req, res) => {
     streamChat(req,res,data,getSession(req,res)).catch(()=>{if(!res.headersSent)json(res,500,{error:"AI request failed"});else res.end()});
    });return;
   }
-  if (req.method === "GET" && pathname === "/images/poppy.png") {
-    const imagePath=path.join(__dirname,"images","poppy.png");
+  if (req.method === "GET" && pathname === "/images/poppy.svg") {
+    const imagePath=path.join(__dirname,"images","poppy.svg");
     return fs.readFile(imagePath,(err,data)=>{
-      if(err)return json(res,404,{error:"Poppy portrait has not been uploaded yet"});
-      res.writeHead(200,{"Content-Type":"image/png","Cache-Control":"public, max-age=3600","X-Content-Type-Options":"nosniff"});
+      if(err)return json(res,404,{error:"Poppy portrait unavailable"});
+      res.writeHead(200,{"Content-Type":"image/svg+xml; charset=utf-8","Cache-Control":"public, max-age=3600","X-Content-Type-Options":"nosniff"});
       res.end(data);
     });
   }
