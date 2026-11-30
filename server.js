@@ -2,10 +2,27 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_BODY = 16 * 1024;
 const htmlPath = path.join(__dirname, "index.html");
+const LIMIT=10000, WINDOW=5*60*60*1000, sessions=new Map();
+function getSession(req,res){
+ const match=(req.headers.cookie||"").match(/(?:^|;\s*)bm_session=([a-f0-9]{32})/);
+ let id=match&&match[1];
+ if(!id||!sessions.has(id)){
+ id=crypto.randomBytes(16).toString("hex");
+ sessions.set(id,{used:0,resetAt:null});
+ res.setHeader("Set-Cookie","bm_session="+id+"; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"+(req.headers["x-forwarded-proto"]==="https"?"; Secure":""));
+ }
+ const state=sessions.get(id);
+ if(state.resetAt&&Date.now()>=state.resetAt){state.used=0;state.resetAt=null;}
+ return state;
+}
+function usage(state){return {plan:"Free Plan",percentage:Math.min(100,Math.round(state.used/LIMIT*100)),resetAt:state.resetAt,limitReached:state.used>=LIMIT};}
+function estimate(text){return Math.max(1,Math.ceil(Buffer.byteLength(String(text),"utf8")/4));}
+setInterval(()=>{for(const [id,s] of sessions)if(s.resetAt&&Date.now()>s.resetAt+WINDOW)sessions.delete(id);},3600000).unref();
 
 function json(res, status, value) {
   res.writeHead(status, {"Content-Type":"application/json; charset=utf-8", "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff"});
@@ -59,6 +76,7 @@ function reply(message, character, history) {
 }
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, "http://localhost").pathname;
+  if (req.method === "GET" && pathname === "/api/usage") return json(res,200,usage(getSession(req,res)));
   if (req.method === "GET" && pathname === "/api/health") return json(res, 200, {ok:true, app:"Bot.Mind", engine:"demo"});
   if (req.method === "POST" && pathname === "/api/chat") {
     if (!(req.headers["content-type"] || "").toLowerCase().startsWith("application/json"))
@@ -79,7 +97,14 @@ const server = http.createServer((req, res) => {
       if (typeof character.name !== "string" || typeof character.personality !== "string")
         return json(res, 400, {error:"Invalid character"});
       const history = Array.isArray(data.history) ? data.history.slice(-12) : [];
-      return json(res, 200, {reply:reply(data.message, character, history), engine:"demo"});
+      const state=getSession(req,res);
+      if(state.used>=LIMIT)return json(res,429,{error:"Session limit reached. Please wait for your reset.",usage:usage(state)});
+      const answer=reply(data.message,character,history);
+      const cost=estimate(data.message)+estimate(answer);
+      if(state.used+cost>LIMIT){state.used=LIMIT;return json(res,429,{error:"Session limit reached. Please wait for your reset.",usage:usage(state)});}
+      if(!state.resetAt)state.resetAt=Date.now()+WINDOW;
+      state.used+=cost;
+      return json(res,200,{reply:answer,engine:"demo",usage:usage(state)});
     });
     req.on("error", () => { if (!res.headersSent && !res.destroyed) json(res, 400, {error:"Request failed"}); });
     return;
