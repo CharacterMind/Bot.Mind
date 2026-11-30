@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Poppy-inspired red-haired doll portrait">
+<defs><radialGradient id="bg"><stop stop-color="#37324e"/><stop offset="1" stop-color="#141321"/></radialGradient><linearGradient id="hair" x2="1" y2="1"><stop stop-color="#ff604a"/><stop offset=".55" stop-color="#9e1f29"/><stop offset="1" stop-color="#521426"/></linearGradient><linearGradient id="dress" x2="1" y2="1"><stop stop-color="#67b5e8"/><stop offset="1" stop-color="#214d98"/></linearGradient></defs>
+<circle cx="128" cy="128" r="128" fill="url(#bg)"/>
+<ellipse cx="128" cy="245" rx="96" ry="70" fill="url(#dress)"/><path d="M89 185 128 213 166 185l-10 60h-56z" fill="#d7e6fa"/>
+<path d="M57 101C21 64 36 22 74 36c22 5 28 35 21 62l-7 79c-18 22-45 7-41-13 9-18 5-32 10-63zM197 101c36-37 21-79-17-65-22 5-28 35-21 62l7 79c18 22 45 7 41-13-9-18-5-32-10-63z" fill="url(#hair)" stroke="#681827" stroke-width="4"/>
+<path d="M72 48c30-40 90-39 116 0l10 79-20 37-100 0-20-37z" fill="url(#hair)"/>
+<ellipse cx="128" cy="123" rx="62" ry="72" fill="#f8d8c9" stroke="#e5b8ad" stroke-width="3"/>
+<path d="M68 95c2-54 34-69 61-68 38 0 66 22 64 69-14-13-25-24-32-43-21 28-54 35-93 42z" fill="url(#hair)"/>
+<path d="M82 115q17-13 34 0M141 115q17-13 34 0" fill="none" stroke="#5a3138" stroke-width="5" stroke-linecap="round"/>
+<ellipse cx="100" cy="128" rx="16" ry="21" fill="#fdfafa"/><ellipse cx="157" cy="128" rx="16" ry="21" fill="#fdfafa"/>
+<ellipse cx="102" cy="130" rx="10" ry="15" fill="#3e8ec3"/><ellipse cx="155" cy="130" rx="10" ry="15" fill="#3e8ec3"/><circle cx="105" cy="125" r="4" fill="#fff"/><circle cx="158" cy="125" r="4" fill="#fff"/>
+<ellipse cx="84" cy="155" rx="12" ry="7" fill="#f1a7a7" opacity=".7"/><ellipse cx="172" cy="155" rx="12" ry="7" fill="#f1a7a7" opacity=".7"/>
+<path d="M113 168q15 11 30 0" fill="none" stroke="#b94d65" stroke-width="4" stroke-linecap="round"/>
+<path d="m57 92-26-17 6-22 26 16 13-19 13 22-16 21zM199 92l26-17-6-22-26 16-13-19-13 22 16 21z" fill="#4b94e1" stroke="#2a579e" stroke-width="3"/>
+<path d="M110 213 128 229 146 213" fill="none" stroke="#3e80c8" stroke-width="7"/>
+</svg>
