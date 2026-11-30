@@ -28,9 +28,9 @@ function json(res, status, value) {
   res.writeHead(status, {"Content-Type":"application/json; charset=utf-8", "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff"});
   res.end(JSON.stringify(value));
 }
-const AI_BASE_URL=process.env.AI_BASE_URL||"https://api.groq.com/openai/v1";
-const AI_MODEL=process.env.AI_MODEL||"llama-3.3-70b-versatile";
-const AI_API_KEY=process.env.AI_API_KEY||"";
+const AI_BASE_URL=process.env.AI_BASE_URL||"https://router.huggingface.co/v1";
+const AI_MODEL=process.env.AI_MODEL||"openai/gpt-oss-120b:cheapest";
+const AI_API_KEY=process.env.AI_API_KEY||process.env.HF_TOKEN||"";
 function persona(character){
  const name=String(character.name||"Character").slice(0,80);
  const personality=String(character.personality||"Friendly").slice(0,1200);
