@@ -68,18 +68,38 @@ form button{flex-shrink:0}
 .bot-message .typing-cursor{display:inline-block;width:2px;height:1em;background:#4aa8ff;margin-left:3px;vertical-align:-2px;animation:blink .7s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.bot-message .typing-cursor{animation:none}}
+
+/* Compact Character.AI-inspired mobile drawer */
+.sidebar{width:min(88vw,390px);padding:16px 16px 24px;background:#19191c}
+.sidebar-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 22px;padding:4px 8px}
+.sidebar-head h2{font-size:23px;margin:0;letter-spacing:-.6px}
+.sidebar .side-close{width:40px;height:40px;margin:0;padding:0;justify-content:center;color:#aaa}
+.sidebar .side-create{width:auto;background:#29292f;border-radius:999px;padding:13px 22px;margin:0 0 12px;font-size:16px}
+.sidebar .side-nav{padding:0 4px}
+.sidebar .side-nav button{padding:12px 16px;margin:3px 0;border-radius:12px;font-size:16px;min-height:48px}
+.sidebar .side-nav button.selected{background:#303036}
+.sidebar .side-search{margin:15px 4px 18px;width:calc(100% - 8px);border:0;background:#29292f;border-radius:12px;padding:13px 14px;font-size:15px}
+.sidebar .side-search::placeholder{color:#aaa}
+.sidebar hr{margin:14px 4px;border-color:#323238}
+.sidebar .side-group{margin:17px 12px 7px;font-size:13px}
+.sidebar .side-item{padding:7px 10px;min-height:54px;font-size:15px;gap:12px}
+.sidebar .side-item .avatar{width:39px;height:39px}
+.sidebar .side-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sidebar .side-empty{padding:12px}
 </style>
 </head>
 <body>
 <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
 <aside id="sidebar" class="sidebar" hidden aria-label="Navigation">
-<button id="sideClose" class="side-close" aria-label="Close menu">✕</button>
-<h2>Bot.Mind</h2>
-<button data-go="create">＋ Create</button>
-<button data-go="home">◉ Discover</button>
-<button data-go="chats">☷ Chats</button>
-<button id="sidebarUsage">◷ Usage</button>
-<hr><div id="sideCharacters"></div>
+<div class="sidebar-head"><h2>Bot.Mind</h2><button id="sideClose" class="side-close" aria-label="Close menu">«</button></div>
+<button class="side-create" data-go="create">＋ Create</button>
+<div class="side-nav">
+<button data-go="home" class="selected">◉ &nbsp; Discover</button>
+<button data-go="chats">☷ &nbsp; Chats</button>
+<button id="sidebarUsage">◷ &nbsp; Usage</button>
+</div>
+<input id="sideSearch" class="side-search" placeholder="⌕  Search chats" aria-label="Search recent chats">
+<div id="sideCharacters"></div>
 </aside>
 <main class="app">
 <div class="topbar"><button id="menuToggle" class="menu-toggle" aria-label="Open menu">☰</button><strong>Bot.Mind</strong><button id="profileButton" class="profile-button" aria-label="Account menu">👤</button></div>
@@ -187,8 +207,9 @@ function recentChats(){
 }
 function renderRecent(container,side){
  container.replaceChildren();
- const chats=recentChats();
- if(!chats.length){const empty=document.createElement('div');empty.className='side-empty';empty.textContent='No recent chats yet. Start a conversation from Discover.';container.append(empty);return;}
+ const filter=side?($('sideSearch')?.value||'').trim().toLowerCase():'';
+ const chats=recentChats().filter(({character})=>!filter||character.name.toLowerCase().includes(filter));
+ if(!chats.length){const empty=document.createElement('div');empty.className='side-empty';empty.textContent=filter?'No matching chats.':'No recent chats yet. Start a conversation from Discover.';container.append(empty);return;}
  let lastGroup='';
  chats.forEach(({i,character,date})=>{
  const group=date?groupFor(date):'A While Ago';
@@ -359,8 +380,9 @@ if(current===characterIndex&&!history[characterIndex].some(m=>m.from==='bot'&&m.
 function closeSidebar(){$('sidebar').hidden=true;$('sidebarBackdrop').hidden=true}
 $('menuToggle').onclick=()=>{$('sidebar').hidden=false;$('sidebarBackdrop').hidden=false;render()};
 $('sideClose').onclick=closeSidebar;
+$('sideSearch').oninput=()=>renderRecent($('sideCharacters'),true);
 $('sidebarBackdrop').onclick=closeSidebar;
-document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{closeSidebar();page(b.dataset.go);if(b.dataset.go==='usage')refreshUsage();render()});
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.side-nav [data-go]').forEach(x=>x.classList.toggle('selected',x===b));closeSidebar();page(b.dataset.go);if(b.dataset.go==='usage')refreshUsage();render()});
 function closeModal(){$('modalShade').hidden=true}
 function openModal(kind){
  $('accountMenu').hidden=true;
