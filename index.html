@@ -77,6 +77,16 @@ form button{flex-shrink:0}
 @keyframes blink{50%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.bot-message .typing-cursor{animation:none}}
 
+
+/* Character typing indicator: no backend status text shown to chat users */
+.bot-message .bubble:has(.bm-typing-dots){display:inline-flex;align-items:center;min-height:48px;min-width:82px;padding:14px 20px}
+.bm-typing-dots{display:inline-flex;align-items:center;gap:7px}
+.bm-typing-dots span{width:9px;height:9px;border-radius:50%;background:#a88acb;animation:bm-dot-pulse 1.15s ease-in-out infinite}
+.bm-typing-dots span:nth-child(2){animation-delay:.16s}
+.bm-typing-dots span:nth-child(3){animation-delay:.32s}
+@keyframes bm-dot-pulse{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-5px)}}
+@media(prefers-reduced-motion:reduce){.bm-typing-dots span{animation:none;opacity:.7}}
+
 /* Compact Character.AI-inspired mobile drawer */
 .sidebar{width:min(88vw,390px);padding:16px 16px 24px;background:#19191c}
 .sidebar-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 22px;padding:4px 8px}
@@ -601,6 +611,14 @@ async function revealGeneratedReply(view,text,characterIndex,tier,effort,totalTo
  cursor.remove();
  status.textContent=Number.isFinite(totalTokens)?totalTokens+' output tokens · tokenizer':'';
 }
+function showTypingDots(view){
+ const bubble=view.wrapper.querySelector('.bubble');
+ bubble.replaceChildren();
+ const dots=document.createElement('span');dots.className='bm-typing-dots';dots.setAttribute('role','status');dots.setAttribute('aria-label','Character is typing');
+ for(let i=0;i<3;i++)dots.append(document.createElement('span'));
+ bubble.append(dots);
+ const status=view.wrapper.querySelector('.token-count');if(status)status.textContent='';
+}
 function updateLiveBubble(view,text,characterIndex){
  const bubble=view.wrapper.querySelector('.bubble');
  bubble.replaceChildren();
@@ -697,7 +715,7 @@ $('sendform').onsubmit=async e=>{
   view=makeBotMessage({text:''},character.name==='Poppy Playtime');
   if(current===idx)$('messages').append(view.wrapper);
   const status=view.wrapper.querySelector('.token-count');
-  status.textContent='Connecting to Bot.Mind AI server…';
+  showTypingDots(view);
   const modeInstruction=mode==='rp'
    ?'Roleplay as the selected fictional character. Stay consistent with their personality, setting and lore; do not speak or act for the user.'
    :'Have a grounded real-life conversation. Do not roleplay, narrate fictional scenes or invent experiences. Respond warmly and naturally.';
@@ -707,7 +725,7 @@ $('sendform').onsubmit=async e=>{
   if(!response.body)throw Error('AI server returned no stream');
   const reader=response.body.getReader(),decoder=new TextDecoder();
   let buffer='',generated='',tokenCount=null,finished=false;
-  status.textContent='Waiting for AI server response…';
+  showTypingDots(view);
   while(true){
    const {done,value}=await reader.read();if(done)break;
    buffer+=decoder.decode(value,{stream:true});
@@ -717,7 +735,7 @@ $('sendform').onsubmit=async e=>{
     const dataLine=block.match(/^data:\s*(.+)$/m)?.[1];
     if(!dataLine)continue;
     let payload;try{payload=JSON.parse(dataLine)}catch{continue}
-    if(eventName==='delta'){generated+=payload.text||'';updateLiveBubble(view,generated,idx);status.textContent='Receiving AI reply…'}
+    if(eventName==='delta'){generated+=payload.text||'';updateLiveBubble(view,generated,idx);status.textContent=''}
     if(eventName==='error')throw Error(payload.error||'AI generation interrupted');
     if(eventName==='done'){finished=true;tokenCount=Number.isFinite(payload.completionTokens)?payload.completionTokens:null;generated=payload.reply||generated}
    }
@@ -734,7 +752,7 @@ $('sendform').onsubmit=async e=>{
  }catch(err){
   if(view?.wrapper.isConnected)view.wrapper.remove();
   console.error('Bot.Mind AI request failed',err);
-  const msg='The Bot.Mind AI server could not answer. Your message is saved. Tap Retry to try again. '+(err?.message||'');
+  const msg='Poppy could not reply just now. Your message is saved. Tap Retry to try again.';
   history[idx].push({from:'system',text:msg,retry:true});
   persist();if(current===idx)renderMessages();
  }finally{button.disabled=false}
