@@ -113,6 +113,18 @@ form button{flex-shrink:0}
 #loginGate{position:fixed;inset:0;z-index:200;background:radial-gradient(ellipse at 50% 20%,#220d39 0%,#0e0c13 62%,#08080b 100%);display:flex;align-items:center;justify-content:center;padding:22px}#loginGate .login-card{width:min(100%,460px);border:1px solid #393044;background:#1b191f;border-radius:25px;padding:45px 26px;text-align:center;box-shadow:0 20px 75px #0008}#loginGate .login-brand{font-size:18px;font-weight:700;color:#cbb6f4}#loginGate h1{font-size:clamp(38px,9vw,56px);line-height:1.1;margin:40px 0 18px;letter-spacing:-1.5px}#loginGate h1 em{font-style:normal;color:#c6a8ff}#loginGate p{color:#a6a1ad;font-size:17px;margin-bottom:35px}#loginGate .login-status{font-size:13px;margin-top:20px;color:#d5c4ec}#loginGoogleButton{display:flex;justify-content:center;min-height:44px}#loginGate .login-note{font-size:12px;margin:24px 0 0;color:#8b8595}
 .brand-home{background:none;border:0;color:inherit;font:inherit;font-weight:800;font-size:20px;cursor:pointer;padding:8px 4px;min-width:0}
 .sidebar-head h2{cursor:pointer}
+
+/* Character.Mind-inspired message composer */
+#conversation #sendform{display:flex;align-items:center;gap:12px;margin:22px 0 2px;width:100%;max-width:100%;min-width:0}
+#conversation #sendform #message{flex:1;min-width:0;width:0;min-height:58px;border:1.5px solid #aa6df6;border-radius:999px;background:#19171f;color:#f7f2ff;padding:14px 20px;font-size:16px;outline:none;box-shadow:none}
+#conversation #sendform #message:focus{border-color:#c69aff;box-shadow:0 0 0 2px #9c55f42b}
+#conversation #sendform #message::placeholder{color:#82798f}
+#conversation #sendform .send-arrow{flex:0 0 58px;width:58px;height:58px;display:grid;place-items:center;border:0;border-radius:50%;background:#8e52ed;color:#fff;padding:15px;cursor:pointer}
+#conversation #sendform .send-arrow svg{width:29px;height:29px}
+#conversation #sendform .send-arrow:disabled{opacity:.5;cursor:wait}
+#conversation #sendform .voice-mute{flex:0 0 42px;width:42px;height:42px;border:1px solid #3b3645;border-radius:50%;background:#15131b;color:#847b94;font-size:19px;cursor:not-allowed}
+#conversation .chat-controls{margin:5px 0 8px}
+@media(max-width:380px){#conversation #sendform{gap:8px}#conversation #sendform .send-arrow{flex-basis:50px;width:50px;height:50px}#conversation #sendform #message{min-height:52px;padding:12px 15px}#conversation #sendform .voice-mute{flex-basis:36px;width:36px;height:36px}}
 </style>
 </head>
 <body>
@@ -186,8 +198,9 @@ form button{flex-shrink:0}
 <div class="chat-heading"><img id="chatavatar" class="avatar" alt="Character portrait" hidden><h1 id="chatname"></h1><button id="ownerEdit" type="button" hidden style="padding:9px;border-radius:10px;background:#393045;color:white;border:1px solid #675878">✎</button><button id="poppyPhotoButton" type="button" style="margin-left:auto;background:#292530;color:#c5a5f8;border:1px solid #554569;border-radius:10px;padding:7px 10px" hidden>Set Poppy photo</button><input id="poppyPhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>
 <select id="modelTier" hidden aria-label="Selected AI model"><option value="opas">Opas</option><option value="opes">Opes</option></select><div id="messages"></div>
 <form id="sendform">
-<input id="message" placeholder="Message" autocomplete="off">
-<button class="primary">Send</button>
+<button type="button" id="voiceMute" class="voice-mute" aria-label="Voice muted" title="Voice is not enabled" disabled>◀̸</button>
+<input id="message" placeholder="Message Poppy..." autocomplete="off" aria-label="Message character">
+<button class="send-arrow" type="submit" aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4L22 12 3 20l3-7 9-1-9-1z" fill="currentColor"/></svg></button>
 </form>
 <div class="chat-controls" id="chatControls">
 <div id="chatModelMenu" class="chat-menu" hidden role="group" aria-label="Model and effort selection">
@@ -428,6 +441,7 @@ $('poppyPhotoButton').hidden=true;
 if(hiddenRecents().includes(Number(i))){localStorage.setItem(HIDDEN_RECENTS_KEY,JSON.stringify(hiddenRecents().filter(x=>x!==Number(i))))}
 $('poppyPhotoButton').hidden=true;
 if(!history[i]){history[i]=[{from:'bot',text:characters[i].greeting||'Hello!'}];ensureDate(i)}else if(!chatDates[i]){ensureDate(i)}
+$('message').placeholder='Message '+(characters[i].name==='Poppy Playtime'?'Poppy':characters[i].name)+'...';
 $('chatname').textContent=characters[i].name;
 if(characters[i].name==='Poppy Playtime'){
  $('chatname').setAttribute('aria-label',characters[i].name);
