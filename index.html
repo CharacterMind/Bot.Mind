@@ -204,7 +204,7 @@ characters=read('cai_characters',[
 // Keep existing saved characters, and add the official-inspired Poppy profile once.
 characters.forEach(c=>{if(c.name==='Poppy Playtime'){c.system=true;c.image=localStorage.getItem('bm_poppy_photo')||c.image||'/images/poppy.svg';if(!c.deletedLocally)c.hiddenFromDiscover=false}});
 if(!characters.some(c=>c.name==='Poppy Playtime')){
-characters.push({name:'Poppy Playtime',greeting:'Oh! Hello there... I didn\'t expect to see anyone else here. Are you all right?',personality:'Poppy Playtime from the Poppy Playtime games. A small, porcelain-faced living doll with red curled pigtails, blue ribbons and a blue dress. Polite, elegant, soft-spoken, intelligent, observant, grateful, and caring, especially toward Kissy Missy. Her warmth can shift into grave seriousness and guarded urgency when discussing Playtime Co., the Hour of Joy, the Prototype, and her desire to stop the suffering in the factory. She carries guilt and fear and sometimes withholds information, believing her mission matters. Speaks in short natural sentences with occasional hesitant pauses. Never an exaggerated evil caricature; vulnerable and determined. Stay in character during roleplay, but do not claim to be a real doll outside fiction.'});
+characters.push({system:true,name:'Poppy Playtime',greeting:'Oh! Hello there... I didn\'t expect to see anyone else here. Are you all right?',personality:'Poppy Playtime from the Poppy Playtime games. A small, porcelain-faced living doll with red curled pigtails, blue ribbons and a blue dress. Polite, elegant, soft-spoken, intelligent, observant, grateful, and caring, especially toward Kissy Missy. Her warmth can shift into grave seriousness and guarded urgency when discussing Playtime Co., the Hour of Joy, the Prototype, and her desire to stop the suffering in the factory. She carries guilt and fear and sometimes withholds information, believing her mission matters. Speaks in short natural sentences with occasional hesitant pauses. Never an exaggerated evil caricature; vulnerable and determined. Stay in character during roleplay, but do not claim to be a real doll outside fiction.'});
 localStorage.setItem('cai_characters',JSON.stringify(characters));
 }
 characters.forEach(c=>{if(c.name==='Poppy Playtime'){c.system=true;c.image=localStorage.getItem('bm_poppy_photo')||c.image||'/images/poppy.svg'}});
@@ -297,6 +297,7 @@ const makeCard=({c,i})=>{
  const by=document.createElement('div');by.className='discover-by';by.textContent='Character';
  const desc=document.createElement('div');desc.className='discover-desc';desc.textContent=c.name==='Poppy Playtime'?'A gentle, mysterious doll with secrets about Playtime Co.':(c.personality||c.greeting||'Start a conversation.');
  info.append(name,by,desc);card.append(info);
+ if(ownerCanEdit(i)){const edit=document.createElement('button');edit.type='button';edit.textContent='✎ Edit / Delete';edit.style.cssText='border:1px solid #8d73ad;background:#332640;color:#fff;border-radius:10px;padding:9px;flex-shrink:0';edit.onclick=e=>{e.stopPropagation();openChat(i);$('ownerEdit').click()};card.append(edit)}
  card.onclick=()=>openChat(i);card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openChat(i)}};
  return card;
 };
@@ -653,7 +654,8 @@ async function refreshGoogleAccount(){
   const [cfg,me]=await Promise.all([fetch('/api/auth/config',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Config unavailable');return r.json()}),fetch('/api/auth/me',{cache:'no-store',credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('Session unavailable');return r.json()})]);
   googleClientId=cfg.googleClientId||'';signedInUser=me.user||null;
   if(current!==null)$('ownerEdit').hidden=!ownerCanEdit(current);
-  $('accountMenu').querySelector('.account-label').textContent=signedInUser?(signedInUser.name+' · Free Plan'):'Guest · Free Plan';
+  $('accountMenu').querySelector('.account-label').textContent=signedInUser?(signedInUser.name+(signedInUser.isOwner?' · Owner':' · Free Plan')):'Guest · Free Plan';
+  render();
   $('accountSignIn').textContent=signedInUser?'Sign out':'Sign in with Google';
   await renderLoginGate();
  }catch{ $('loginStatus').textContent='Unable to contact the sign-in service. Please refresh.'; }
