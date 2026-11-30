@@ -213,7 +213,7 @@ body.in-chat #profileButton{display:none!important}
 </section>
 
 <section id="conversation" hidden>
-<div class="chat-heading"><img id="chatavatar" class="avatar" alt="Character portrait" hidden><h1 id="chatname"></h1><button id="ownerEdit" type="button" hidden style="padding:9px;border-radius:10px;background:#393045;color:white;border:1px solid #675878">✎</button><button id="poppyPhotoButton" type="button" style="margin-left:auto;background:#292530;color:#c5a5f8;border:1px solid #554569;border-radius:10px;padding:7px 10px" hidden>Set Poppy photo</button><input id="poppyPhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>
+<div class="chat-heading"><img id="chatavatar" class="avatar" alt="Character portrait" hidden><h1 id="chatname"></h1><button id="characterDetailsToggle" type="button" aria-label="Open character details" aria-expanded="false" style="margin-left:auto;padding:10px 13px;border:1px solid #6b4c90;border-radius:12px;background:#30243e;color:#e4c6ff;font-size:20px">☰</button><button id="ownerEdit" type="button" hidden style="padding:9px;border-radius:10px;background:#393045;color:white;border:1px solid #675878">✎</button><button id="poppyPhotoButton" type="button" style="margin-left:auto;background:#292530;color:#c5a5f8;border:1px solid #554569;border-radius:10px;padding:7px 10px" hidden>Set Poppy photo</button><input id="poppyPhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>
 <select id="modelTier" hidden aria-label="Selected AI model"><option value="opas">Opas</option><option value="opes">Opes</option></select><div id="messages"></div>
 <form id="sendform">
 
@@ -327,6 +327,8 @@ localStorage.setItem('cai_history',JSON.stringify(history))
 $('brandHome').onclick=()=>{closeSidebar();$('accountMenu').hidden=true;page('home');render();window.scrollTo(0,0)};
 document.querySelector('.sidebar-head h2').onclick=()=>{$('brandHome').click()};
 function page(id){
+ document.body.classList.toggle('in-chat',id==='conversation');
+ if(id!=='conversation')document.querySelector('.character-details-overlay')?.remove();
 ['home','chats','create','conversation','usage'].forEach(x=>$(x).hidden=x!==id);
 document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id))
 }
@@ -454,11 +456,14 @@ $('ownerEdit').onclick=()=>{
 };
 function openCharacterDetails(){
  if(current===null)return;
+ if(document.querySelector('.character-details-overlay')){document.querySelector('.character-details-overlay').remove();$('characterDetailsToggle').setAttribute('aria-expanded','false');return;}
+ $('characterDetailsToggle').setAttribute('aria-expanded','true');
  const c=characters[current],owner=ownerCanEdit(current);
  const overlay=document.createElement('div');overlay.className='character-details-overlay';
+ const closeDetails=()=>{overlay.remove();$('characterDetailsToggle').setAttribute('aria-expanded','false')};
  const panel=document.createElement('div');panel.className='character-details-panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Character details');
  const add=(label,action,cls)=>{const b=document.createElement('button');b.textContent=label;if(cls)b.className=cls;b.onclick=action;panel.append(b);return b};
- add('←  Back to chat',()=>overlay.remove());
+ add('✕  Close panel',closeDetails);
  const head=document.createElement('div');head.style.cssText='display:flex;align-items:center;gap:16px;margin:25px 0';
  if(c.image){const img=document.createElement('img');img.src=c.image;img.alt='';img.style.cssText='width:90px;height:90px;object-fit:cover;border-radius:16px';head.append(img)}
  const title=document.createElement('div');const h=document.createElement('h2');h.textContent=c.name;h.style.margin='0';title.append(h);
@@ -471,8 +476,9 @@ function openCharacterDetails(){
   add('✎  Edit character',()=>{overlay.remove();$('ownerEdit').click()});
   add('🗑  Delete character',()=>{overlay.remove();$('ownerEdit').click()},'danger');
  }
- overlay.append(panel);overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.remove()});document.body.append(overlay);
+ overlay.append(panel);overlay.addEventListener('click',e=>{if(e.target===overlay)closeDetails()});document.body.append(overlay);
 }
+$('characterDetailsToggle').addEventListener('click',openCharacterDetails);
 $('chatname').addEventListener('click',openCharacterDetails);
 $('chatavatar').addEventListener('click',openCharacterDetails);
 function openChat(i){
