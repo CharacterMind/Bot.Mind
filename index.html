@@ -36,7 +36,7 @@ form button{flex-shrink:0}
 
 [hidden]{display:none!important}
 .topbar{display:flex;align-items:center;gap:12px;margin-bottom:22px}.topbar strong{font-size:22px}.menu-toggle{border:0;background:#242428;color:white;border-radius:12px;font-size:24px;width:46px;height:44px;cursor:pointer}
-.sidebar-backdrop{position:fixed;inset:0;background:#0009;z-index:20}.sidebar{position:fixed;inset:0 auto 0 0;width:min(82vw,340px);background:#18181b;z-index:21;padding:22px 18px;overflow:auto;box-shadow:8px 0 40px #0008}.sidebar h2{font-size:22px;margin:6px 0 28px}.sidebar button{display:flex;align-items:center;gap:12px;width:100%;background:transparent;border:0;color:#eee;padding:15px;border-radius:12px;text-align:left;font-size:16px;cursor:pointer}.sidebar button:hover{background:#29292d}.sidebar .side-item{display:flex;align-items:center;gap:12px;padding:10px 12px;cursor:pointer;border-radius:12px}.sidebar .side-item:hover{background:#29292d}.sidebar .side-item .avatar{width:40px;height:40px}.sidebar small{display:block;color:#aaa;margin:24px 12px 8px}.sidebar .side-close{width:auto;margin-left:auto;font-size:24px}.sidebar hr{border:0;border-top:1px solid #353539;margin:18px 0}
+.sidebar-backdrop{position:fixed;inset:0;background:#0009;z-index:20}.sidebar{position:fixed;inset:0 auto 0 0;width:min(82vw,340px);background:#18181b;z-index:21;padding:22px 18px;overflow:auto;box-shadow:8px 0 40px #0008}.sidebar h2{font-size:22px;margin:6px 0 28px}.sidebar button{display:flex;align-items:center;gap:12px;width:100%;background:transparent;border:0;color:#eee;padding:15px;border-radius:12px;text-align:left;font-size:16px;cursor:pointer}.sidebar button:hover{background:#29292d}.sidebar .side-item{display:flex;align-items:center;gap:12px;padding:10px 12px;cursor:pointer;border-radius:12px}.sidebar .side-item:hover{background:#29292d}.sidebar .side-item .avatar{width:40px;height:40px}.sidebar small{display:block;color:#aaa;margin:24px 12px 8px}.sidebar .side-close{width:auto;margin-left:auto;font-size:24px}.sidebar hr{border:0;border-top:1px solid #353539;margin:18px 0}.side-group{font-size:13px;color:#aaa;margin:22px 12px 7px}.side-empty{color:#999;font-size:13px;padding:10px 12px}
 </style>
 </head>
 <body>
@@ -48,7 +48,7 @@ form button{flex-shrink:0}
 <button data-go="home">◉ Discover</button>
 <button data-go="chats">☷ Chats</button>
 <button data-go="usage">◷ Usage</button>
-<hr><small>Your characters</small><div id="sideCharacters"></div>
+<hr><div id="sideCharacters"></div>
 </aside>
 <main class="app">
 <div class="topbar"><button id="menuToggle" class="menu-toggle" aria-label="Open menu">☰</button><strong>Bot.Mind</strong></div>
@@ -132,6 +132,39 @@ localStorage.setItem('cai_characters',JSON.stringify(characters));
 }
 characters.forEach(c=>{if(c.name==='Poppy Playtime')c.image='/images/poppy.png'});
 let history=read('cai_history',{}),current=null;
+let chatDates=read('bm_chat_dates',{});
+function localDay(t){const d=new Date(t);return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()}
+function groupFor(t){
+ const today=localDay(Date.now()), day=localDay(t), days=Math.floor((today-day)/86400000);
+ if(days<=0)return 'Today';
+ if(days===1)return 'Yesterday';
+ if(days<=7)return 'Last Week';
+ if(days<=30)return 'Last Month';
+ return 'A While Ago';
+}
+function ensureDate(i){
+ if(!chatDates[i]||!Number.isFinite(chatDates[i])){chatDates[i]=Date.now();saveDates();}
+}
+function saveDates(){localStorage.setItem('bm_chat_dates',JSON.stringify(chatDates))}
+function recentChats(){
+ return Object.keys(history).filter(i=>Array.isArray(history[i])&&history[i].length>0&&characters[Number(i)])
+ .map(i=>({i,character:characters[Number(i)],date:chatDates[i]||0}))
+ .sort((a,b)=>b.date-a.date);
+}
+function renderRecent(container,side){
+ container.replaceChildren();
+ const chats=recentChats();
+ if(!chats.length){const empty=document.createElement('div');empty.className='side-empty';empty.textContent='No recent chats yet. Start a conversation from Discover.';container.append(empty);return;}
+ let lastGroup='';
+ chats.forEach(({i,character,date})=>{
+ const group=date?groupFor(date):'A While Ago';
+ if(group!==lastGroup){const heading=document.createElement('div');heading.className='side-group';heading.textContent=group;container.append(heading);lastGroup=group;}
+ const row=document.createElement('div');row.className=side?'side-item':'card';
+ if(character.image){const img=document.createElement('img');img.className='avatar';img.src=character.image;img.alt='';img.onerror=()=>img.remove();row.append(img)}
+ const label=document.createElement('span');label.textContent=character.name;row.append(label);
+ row.onclick=()=>{closeSidebar();openChat(Number(i))};container.append(row);
+ });
+}
 
 function persist(){
 localStorage.setItem('cai_characters',JSON.stringify(characters));
@@ -160,28 +193,13 @@ const title=document.createElement('span');title.textContent=c.name;e.append(tit
 e.onclick=()=>openChat(i);
 $('characters').append(e)
 });
-$('chatlist').replaceChildren();
-Object.keys(history).forEach(i=>{
-let e=document.createElement('div');
-e.className='card';
-const c=characters[i];if(c?.image){const img=document.createElement('img');img.className='avatar';img.src=c.image;img.alt=c.name+' portrait';e.append(img)}const title=document.createElement('span');title.textContent=c?.name||'Character';e.append(title);
-e.onclick=()=>openChat(Number(i));
-$('chatlist').append(e)
-});
-$('sideCharacters').replaceChildren();
-characters.map((c,i)=>({c,i})).sort((a,b)=>(b.c.name==='Poppy Playtime')-(a.c.name==='Poppy Playtime')).forEach(({c,i})=>{
-const row=document.createElement('div');row.className='side-item';
-if(c.image){const img=document.createElement('img');img.className='avatar';img.src=c.image;img.alt='';img.onerror=()=>{img.style.display='none'};row.append(img)}
-const label=document.createElement('span');label.textContent=c.name;row.append(label);
-row.onclick=()=>{closeSidebar();openChat(i)};$('sideCharacters').append(row);
-});
-if(!$('chatlist').children.length)
-$('chatlist').textContent='No conversations yet. Open a character from Home.'
+renderRecent($('chatlist'),false);
+renderRecent($('sideCharacters'),true);
 }
 
 function openChat(i){
 current=i;
-if(!history[i])history[i]=[{from:'bot',text:characters[i].greeting||'Hello!'}];
+if(!history[i]){history[i]=[{from:'bot',text:characters[i].greeting||'Hello!'}];ensureDate(i)}else if(!chatDates[i]){ensureDate(i)}
 $('chatname').textContent=characters[i].name;
 $('chatavatar').hidden=!characters[i].image;
 if(characters[i].image)$('chatavatar').src=characters[i].image;
@@ -223,6 +241,7 @@ if(!text||current===null)return;
 const characterIndex=current;
 const character=characters[characterIndex];
 history[characterIndex].push({from:'me',text});
+ensureDate(characterIndex);
 $('message').value='';
 persist();
 renderMessages();
@@ -275,6 +294,8 @@ async function refreshUsage(){
 }
 $('usageOpen').onclick=()=>{page('usage');refreshUsage()};
 setInterval(updateResetLabel,30000);
+setInterval(()=>{if(!$('sidebar').hidden||!$('chats').hidden)render()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
 refreshUsage();
 render();
 </script>
