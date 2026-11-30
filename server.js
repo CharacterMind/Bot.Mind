@@ -138,7 +138,7 @@ const server = http.createServer((req, res) => {
   if (req.method === "GET" && (pathname === "/" || pathname === "/index.html")) {
     return fs.readFile(htmlPath, (err, data) => {
       if (err) return json(res, 500, {error:"Unable to load website"});
-      res.writeHead(200, {"Content-Type":"text/html; charset=utf-8", "X-Content-Type-Options":"nosniff"});
+      res.writeHead(200, {"Content-Type":"text/html; charset=utf-8", "Cache-Control":"no-store, no-cache, must-revalidate", "Pragma":"no-cache", "X-Content-Type-Options":"nosniff"});
       res.end(data);
     });
   }
