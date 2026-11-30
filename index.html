@@ -58,6 +58,16 @@ form button{flex-shrink:0}
 .usage-fill{background:#22c55e}
 .discover-placeholder{font-size:0}
 .discover-placeholder:after{content:'👤';font-size:42px}
+
+/* Poppy-inspired red/blue chat accents */
+#conversation .chat-heading h1{background:linear-gradient(90deg,#fa5269 0%,#fa5269 44%,#4aa8ff 45%,#4aa8ff 100%);background-clip:text;-webkit-background-clip:text;color:transparent}
+.bot-message{margin:16px 0 20px;max-width:92%}
+.bot-message .bubble{max-width:100%;margin:0;background:#202027;border-radius:17px;padding:16px 17px;line-height:1.65;font-weight:600;font-size:17px;overflow-wrap:anywhere}
+.bot-message .token-count{font-size:12px;color:#999aa5;margin:7px 4px;font-variant-numeric:tabular-nums}
+.poppy-word:nth-child(odd){color:#4aa8ff}.poppy-word:nth-child(even){color:#ff586f}
+.bot-message .typing-cursor{display:inline-block;width:2px;height:1em;background:#4aa8ff;margin-left:3px;vertical-align:-2px;animation:blink .7s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.bot-message .typing-cursor{animation:none}}
 </style>
 </head>
 <body>
@@ -253,14 +263,46 @@ page('conversation');
 persist()
 }
 
+function estimatedTokens(text){return Math.max(1,Math.ceil(new TextEncoder().encode(text).length/4))}
+function makeBotMessage(m,isPoppy){
+ const wrapper=document.createElement('div');wrapper.className='bot-message';
+ const bubble=document.createElement('div');bubble.className='bubble';
+ const count=document.createElement('div');count.className='token-count';
+ wrapper.append(bubble,count);
+ const words=m.text.match(/\\S+\\s*/g)||[];
+ function fill(n){
+  bubble.replaceChildren();
+  for(let j=0;j<n;j++){
+   if(isPoppy){const span=document.createElement('span');span.className='poppy-word';span.textContent=words[j];bubble.append(span)}
+   else bubble.append(document.createTextNode(words[j]));
+  }
+  count.textContent=estimatedTokens(words.slice(0,n).join(''))+' tokens';
+ }
+ fill(words.length);
+ return {wrapper,fill,words};
+}
 function renderMessages(){
-$('messages').replaceChildren();
-(history[current]||[]).forEach(m=>{
-let d=document.createElement('div');
-d.className='bubble '+(m.from==='me'?'mine':'');
-d.textContent=m.text;
-$('messages').append(d)
-})
+ $('messages').replaceChildren();
+ (history[current]||[]).forEach(m=>{
+  if(m.from==='me'){const d=document.createElement('div');d.className='bubble mine';d.textContent=m.text;$('messages').append(d)}
+  else $('messages').append(makeBotMessage(m,characters[current]?.name==='Poppy Playtime').wrapper);
+ });
+}
+async function animateReply(message,characterIndex){
+ if(current!==characterIndex)return;
+ const isPoppy=characters[characterIndex]?.name==='Poppy Playtime';
+ const view=makeBotMessage(message,isPoppy);
+ $('messages').append(view.wrapper);
+ view.fill(0);
+ const cursor=document.createElement('span');cursor.className='typing-cursor';
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ if(reduced){view.fill(view.words.length);return}
+ for(let n=1;n<=view.words.length;n++){
+  if(current!==characterIndex||!view.wrapper.isConnected)return;
+  view.fill(n);view.wrapper.querySelector('.bubble').append(cursor);
+  await new Promise(resolve=>setTimeout(resolve,Math.min(170,Math.max(65,115-view.words.length/10))));
+ }
+ cursor.remove();
 }
 
 $('search').oninput=render;
@@ -301,13 +343,16 @@ body:JSON.stringify({message:text,character,history:history[characterIndex].slic
 const data=await response.json();
 if(data.usage)displayUsage(data.usage);
 if(!response.ok)throw new Error(data.error||'Server error');
-history[characterIndex].push({from:'bot',text:data.reply});
+const replyMessage={from:'bot',text:data.reply};
+history[characterIndex].push(replyMessage);
+persist();
+await animateReply(replyMessage,characterIndex);
 }catch(err){
 history[characterIndex].push({from:'bot',text:err.message.startsWith('Session limit reached')?err.message:'Sorry, the chat server is unavailable right now. Please try again.'});
 }finally{
 button.disabled=false;
 persist();
-if(current===characterIndex)renderMessages();
+if(current===characterIndex&&!history[characterIndex].some(m=>m.from==='bot'&&m.text==='')){/* Keep the completed animated reply visible. */}
 }
 };
 
