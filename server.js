@@ -28,9 +28,9 @@ function json(res, status, value) {
   res.writeHead(status, {"Content-Type":"application/json; charset=utf-8", "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff"});
   res.end(JSON.stringify(value));
 }
-const AI_BASE_URL=process.env.AI_BASE_URL||"https://api.groq.com/openai/v1";
-const AI_MODEL=process.env.AI_MODEL||"openai/gpt-oss-20b";
-const AI_API_KEY=process.env.GROQ_API_KEY||"";
+const AI_BASE_URL=process.env.AI_BASE_URL||"";
+const AI_MODEL=process.env.AI_MODEL||"Qwen/Qwen2.5-0.5B-Instruct";
+const AI_API_KEY=process.env.AI_API_KEY||"";
 function persona(character){
  const name=String(character.name||"Character").slice(0,80);
  const personality=String(character.personality||"Friendly").slice(0,1200);
@@ -41,12 +41,12 @@ async function streamChat(req,res,data,state){
  if(state.used>=LIMIT)return json(res,429,{error:"Session limit reached. Please wait for your reset.",usage:usage(state)});
  const character=data.character&&typeof data.character==="object"?data.character:{};
  const past=Array.isArray(data.history)?data.history.slice(-20):[];
- const messages=[{role:"system",content:persona(character)},...past.filter(x=>x&&typeof x.text==="string").map(x=>({role:x.from==="me"?"user":"assistant",content:x.text.slice(0,3000)}))];
+ const messages=[{role:"system",content:persona(character)},...past.filter(x=>x&&(x.from==="me"||x.from==="bot")&&typeof x.text==="string").map(x=>({role:x.from==="me"?"user":"assistant",content:x.text.slice(0,3000)}))];
  if(messages[messages.length-1]?.role!=="user"||messages[messages.length-1]?.content!==data.message)messages.push({role:"user",content:data.message});
- const endpoint=AI_BASE_URL.replace(/\\/$/,"")+"/chat/completions";
+ const endpoint=AI_BASE_URL.replace(/\/$/,"")+"/chat/completions";
  let upstream;
  try{
-  upstream=await fetch(endpoint,{method:"POST",headers:{"Authorization":"Bearer "+AI_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:AI_MODEL,messages,stream:true,stream_options:{include_usage:true},temperature:0.8,max_tokens:700}),signal:AbortSignal.timeout(90000)});
+  upstream=await fetch(endpoint,{method:"POST",headers:{...(AI_API_KEY?{"Authorization":"Bearer "+AI_API_KEY}:{}),"Content-Type":"application/json"},body:JSON.stringify({model:AI_MODEL,messages,stream:true,stream_options:{include_usage:true},temperature:0.8,max_tokens:700}),signal:AbortSignal.timeout(90000)});
  }catch{return json(res,502,{error:"Could not connect to the AI provider."})}
  if(!upstream.ok){const detail=(await upstream.text()).slice(0,300);return json(res,502,{error:"AI provider error ("+upstream.status+"): "+detail})}
  res.writeHead(200,{"Content-Type":"text/event-stream; charset=utf-8","Cache-Control":"no-cache, no-transform","Connection":"keep-alive","X-Accel-Buffering":"no"});
@@ -78,7 +78,7 @@ async function streamChat(req,res,data,state){
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, "http://localhost").pathname;
   if (req.method === "GET" && pathname === "/api/usage") return json(res,200,usage(getSession(req,res)));
-  if (req.method === "GET" && pathname === "/api/health") return json(res, 200, {ok:true, app:"Bot.Mind", engine:AI_API_KEY?"ai-streaming":"not-configured"});
+  if (req.method === "GET" && pathname === "/api/health") return json(res, 200, {ok:true, app:"Bot.Mind", engine:AI_BASE_URL?"self-hosted-ai":"not-configured"});
   if (req.method === "POST" && pathname === "/api/chat-stream") {
    if(!(req.headers["content-type"]||"").startsWith("application/json"))return json(res,415,{error:"Send JSON"});
    let body="";req.on("data",c=>{body+=c;if(body.length>MAX_BODY)req.destroy()});
