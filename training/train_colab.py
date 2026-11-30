@@ -10,7 +10,13 @@ from datasets import Dataset
 from transformers import AutoTokenizer, AutoModelForCausalLM, Trainer, TrainingArguments, DataCollatorForLanguageModeling
 from peft import LoraConfig, get_peft_model
 
-MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
+import argparse
+parser=argparse.ArgumentParser()
+parser.add_argument("--tier",choices=["opas","opes"],default="opas")
+args_cli,_=parser.parse_known_args()
+TIER=args_cli.tier
+MODEL = "Qwen/Qwen2.5-0.5B-Instruct" if TIER=="opas" else "Qwen/Qwen2.5-1.5B-Instruct"
+print("Training tier:",TIER,"Base:",MODEL)
 print("Upload training/poppy_examples.jsonl from the Bot.Mind repository.")
 uploaded = files.upload()
 filename = next(iter(uploaded))
@@ -27,10 +33,10 @@ def encode(row):
 ds = Dataset.from_list(rows).map(encode, remove_columns=["user","assistant"])
 model = AutoModelForCausalLM.from_pretrained(MODEL, torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32)
 model = get_peft_model(model, LoraConfig(r=8,lora_alpha=16,lora_dropout=0.05,target_modules=["q_proj","v_proj"],task_type="CAUSAL_LM"))
-args = TrainingArguments(output_dir="/content/botmind-poppy",num_train_epochs=3,per_device_train_batch_size=1,gradient_accumulation_steps=4,learning_rate=1e-4,save_strategy="epoch",logging_steps=1,report_to="none",fp16=torch.cuda.is_available(),remove_unused_columns=False)
+args = TrainingArguments(output_dir="/content/botmind-"+TIER,num_train_epochs=3,per_device_train_batch_size=1,gradient_accumulation_steps=4,learning_rate=1e-4,save_strategy="epoch",logging_steps=1,report_to="none",fp16=torch.cuda.is_available(),remove_unused_columns=False)
 trainer = Trainer(model=model,args=args,train_dataset=ds,data_collator=DataCollatorForLanguageModeling(tokenizer=tokenizer,mlm=False))
 trainer.train()
-model.save_pretrained("/content/botmind-poppy-adapter")
+model.save_pretrained("/content/botmind-"+TIER+"-adapter")
 tokenizer.save_pretrained("/content/botmind-poppy-adapter")
-shutil.make_archive("/content/botmind-poppy-adapter", "zip", "/content", "botmind-poppy-adapter")
-files.download("/content/botmind-poppy-adapter.zip")
+shutil.make_archive("/content/botmind-"+TIER+"-adapter", "zip", "/content", "botmind-"+TIER+"-adapter")
+files.download("/content/botmind-"+TIER+"-adapter.zip")
