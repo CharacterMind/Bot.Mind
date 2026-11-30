@@ -512,10 +512,8 @@ function showMessageActions(index){
  overlay.onclick=e=>{if(e.target===overlay)close()};
  const add=(icon,label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=icon+'   '+label;b.onclick=async()=>{close();await fn()};sheet.append(b)};
  add('▣','Copy',async()=>{try{await navigator.clipboard.writeText(message.text)}catch{const t=document.createElement('textarea');t.value=message.text;document.body.append(t);t.select();document.execCommand('copy');t.remove()}});
- add('⑂','New chat from here',()=>{const branch=items.slice(0,index+1).map(m=>({...m}));const existing=JSON.parse(localStorage.getItem('bm_chat_branches')||'{}');const id='branch_'+Date.now();existing[id]={characterIndex:current,messages:branch};localStorage.setItem('bm_chat_branches',JSON.stringify(existing));alert('Chat branch saved on this device. Switching between branches will be added separately.');});
  add('↻','Rewind to here',()=>{if(!confirm('Remove all messages after this one?'))return;history[current]=items.slice(0,index+1);persist();renderMessages()});
  add('✎','Edit',()=>{const updated=prompt('Edit message',message.text);if(updated===null||!updated.trim())return;message.text=updated.trim();persist();renderMessages()});
- add('♧',message.pinned?'Unpin':'Pin',()=>{message.pinned=!message.pinned;persist();renderMessages()});
  add('⊖','Remove',()=>{if(!confirm('Remove this message?'))return;items.splice(index,1);persist();renderMessages()});
  const closeButton=document.createElement('button');closeButton.type='button';closeButton.className='message-action-close';closeButton.textContent='Close';closeButton.onclick=close;
  overlay.append(sheet,closeButton);document.body.append(overlay);
