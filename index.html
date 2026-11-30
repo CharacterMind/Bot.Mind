@@ -182,11 +182,11 @@ form button{flex-shrink:0}
 <div id="modalShade" class="modal-shade" hidden><div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-head"><h2 id="modalTitle">Usage</h2><button id="modalClose" class="modal-close" aria-label="Close">×</button></div><div id="modalContent"></div></div></div>
 <section id="usage" hidden>
 <h1>Usage</h1><div class="usage-panel">
-<div class="usage-head"><h2>Plan usage limits</h2><span class="muted">Free Plan</span></div>
-<div class="usage-label"><strong>Current session</strong><strong id="usagePercent">0% used</strong></div>
+<div class="usage-head"><h2>Unlimited chats</h2><span class="muted">Unlimited Chats</span></div>
+<div class="usage-label"><strong>Current session</strong><strong id="usagePercent">No app limit</strong></div>
 <div class="usage-track" role="progressbar" aria-label="Current session usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="usageTrack"><div class="usage-fill" id="usageFill"></div></div>
 <div class="usage-foot" id="usageReset">Your 5-hour session starts when you send a message.</div>
-</div><p class="muted" style="font-size:13px">Free Plan has no weekly limit. Exact usage depends on provider reporting.</p>
+</div><p class="muted" style="font-size:13px">No Bot.Mind message cap. External AI providers and hosting may still have limits or outages.</p>
 </section>
 <section id="chats" hidden>
 <h1>Chats</h1>
@@ -776,7 +776,7 @@ function openModal(kind){
  panel.querySelector('#usageReset').id='modalUsageReset';
  panel.querySelector('#usageTrack').id='modalUsageTrack';
  body.append(panel);
- const note=document.createElement('p');note.className='muted';note.textContent='Free Plan · No weekly limit. Usage requires a connected AI provider; totals depend on provider reporting.';body.append(note);
+ const note=document.createElement('p');note.className='muted';note.textContent='Unlimited chats · No Bot.Mind message cap. AI providers and hosting can still have limits. reporting.';body.append(note);
  refreshUsage();
  }else if(kind==='Settings'){
  const p=document.createElement('p');p.className='muted';p.textContent='Memory preferences are temporarily disabled. Your existing saved conversations have not been deleted.';body.append(p);
@@ -827,7 +827,7 @@ async function refreshGoogleAccount(){
   const [cfg,me]=await Promise.all([fetch('/api/auth/config',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Config unavailable');return r.json()}),fetch('/api/auth/me',{cache:'no-store',credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('Session unavailable');return r.json()})]);
   googleClientId=cfg.googleClientId||'';signedInUser=me.user||null;
   if(current!==null)$('ownerEdit').hidden=!ownerCanEdit(current);
-  $('accountMenu').querySelector('.account-label').textContent=signedInUser?(signedInUser.isOwner?'Owner · Free Plan':'Free Plan'):'Guest · Free Plan';
+  $('accountMenu').querySelector('.account-label').textContent=signedInUser?(signedInUser.isOwner?'Owner · Unlimited Chats':'Unlimited Chats'):'Guest · Unlimited Chats';
   $('accountDisplayName').textContent=signedInUser?.name||'Bot.Mind';
   $('accountAvatar').textContent=(signedInUser?.name||'B').charAt(0).toUpperCase();
   render();
@@ -868,13 +868,13 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();$('acc
 let latestUsage=null;
 function displayUsage(u){
  latestUsage=u;
- $('usagePercent').textContent=u.percentage+'% used';
+ $('usagePercent').textContent='No app limit';
  $('usageFill').style.width=u.percentage+'%';
  $('usageTrack').setAttribute('aria-valuenow',u.percentage);
  const color=u.percentage>=90?'#ef4444':u.percentage>=75?'#eab308':u.percentage>=50?'#3b82f6':'#22c55e';
  $('usageFill').style.backgroundColor=color;
  if($('modalUsagePercent')){
- $('modalUsagePercent').textContent=u.percentage+'% used';
+ $('modalUsagePercent').textContent='No app limit';
  $('modalUsageFill').style.width=u.percentage+'%';
  $('modalUsageFill').style.backgroundColor=color;
  $('modalUsageTrack').setAttribute('aria-valuenow',u.percentage);
