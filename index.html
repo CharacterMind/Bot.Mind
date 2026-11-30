@@ -627,13 +627,16 @@ async function acceptGoogleCredential(credential){
  if(!res.ok)throw Error(body.error||'Google sign-in failed');
  await refreshGoogleAccount();
 }
+let loginRenderSequence=0;
 async function renderLoginGate(){
+ const sequence=++loginRenderSequence;
  const gate=$('loginGate'),status=$('loginStatus'),button=$('loginGoogleButton');
  gate.hidden=!!signedInUser;
  if(signedInUser)return;
  if(!googleClientId){status.textContent='Google sign-in is not configured on this website yet.';return}
  try{
   await loadGoogleIdentity();
+  if(sequence!==loginRenderSequence||signedInUser)return;
   button.replaceChildren();
   google.accounts.id.initialize({client_id:googleClientId,callback:async response=>{
    try{status.textContent='Signing in…';await acceptGoogleCredential(response.credential)}
@@ -641,12 +644,13 @@ async function renderLoginGate(){
   }});
   google.accounts.id.renderButton(button,{theme:'filled_blue',size:'large',shape:'rectangular',text:'continue_with',width:290});
   status.textContent='';
- }catch(err){status.textContent=err.message||'Google sign-in unavailable'}
+ }catch(err){if(sequence===loginRenderSequence)status.textContent=err.message||'Google sign-in unavailable'}
 }
 
+let authRefreshPromise=null;
 async function refreshGoogleAccount(){
  try{
-  const [cfg,me]=await Promise.all([fetch('/api/auth/config').then(r=>r.json()),fetch('/api/auth/me').then(r=>r.json())]);
+  const [cfg,me]=await Promise.all([fetch('/api/auth/config',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Config unavailable');return r.json()}),fetch('/api/auth/me',{cache:'no-store',credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('Session unavailable');return r.json()})]);
   googleClientId=cfg.googleClientId||'';signedInUser=me.user||null;
   if(current!==null)$('ownerEdit').hidden=!ownerCanEdit(current);
   $('accountMenu').querySelector('.account-label').textContent=signedInUser?(signedInUser.name+' · Free Plan'):'Guest · Free Plan';
@@ -718,7 +722,9 @@ async function refreshUsage(){
 
 setInterval(updateResetLabel,30000);
 setInterval(()=>{if(!$('sidebar').hidden||!$('chats').hidden)render()},60000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();refreshGoogleAccount();refreshUsage()}});
+window.addEventListener('pageshow',()=>{refreshGoogleAccount();render()});
+window.addEventListener('focus',()=>{if(!document.hidden)refreshGoogleAccount()});
 refreshUsage();
 render();
 </script>
