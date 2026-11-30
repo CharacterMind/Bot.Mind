@@ -35,7 +35,7 @@ const DEFAULT_TIER="opas";
 const GOOGLE_CLIENT_ID=process.env.GOOGLE_CLIENT_ID||"";
 const OWNER_EMAIL="support.botmind@gmail.com";
 const accounts=new Map();
-function parseCookie(req,name){const m=(req.headers.cookie||"").match(new RegExp("(?:^|;\\\\s*)"+name+"=([a-f0-9]{64})"));return m?m[1]:null}
+function parseCookie(req,name){const m=(req.headers.cookie||"").match(new RegExp("(?:^|;\\s*)"+name+"=([a-f0-9]{64})"));return m?m[1]:null}
 function accountFor(req){const id=parseCookie(req,"bm_auth");return id?accounts.get(id):null}
 function readJsonBody(req,res,done){
  let raw="";req.on("data",c=>{raw+=c;if(Buffer.byteLength(raw)>8192)req.destroy()});
