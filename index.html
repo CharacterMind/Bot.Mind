@@ -50,7 +50,15 @@ form button{flex-shrink:0}
 .account-menu{position:absolute;right:18px;top:76px;z-index:18;width:min(280px,calc(100vw - 36px));background:#25252a;border:1px solid #3b3b42;border-radius:16px;padding:10px;box-shadow:0 12px 40px #0008}
 .account-menu button{display:block;width:100%;text-align:left;padding:13px 14px;background:transparent;color:white;border:0;border-radius:9px;font-size:15px;cursor:pointer}
 .account-menu button:hover{background:#393940}
-.account-menu .account-label{padding:10px 14px;color:#aaa;font-size:13px}
+.account-menu .account-label{display:block;padding:2px 0;color:#b8a4de;font-size:12px}
+.account-menu{width:min(350px,calc(100vw - 24px));right:12px;top:70px;background:#19171f;border-color:#393143;max-height:calc(100dvh - 100px);overflow-y:auto}
+.account-header{display:flex;align-items:center;gap:12px;padding:13px 12px 18px;border-bottom:1px solid #35303d;margin-bottom:8px}
+.account-avatar{display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;border-radius:50%;background:linear-gradient(140deg,#5725a0,#211a34);font-weight:800}
+.account-menu button:disabled{opacity:.48;cursor:not-allowed}
+.account-menu button small{float:right;font-size:11px}
+.account-divider{height:1px;background:#35303d;margin:8px 0}
+.account-menu .account-signout{color:#ff6f78;font-weight:600}
+.account-menu .account-signout:hover{background:#44222a}
 .modal-shade{position:fixed;inset:0;background:#000a;z-index:29;display:flex;justify-content:center;align-items:center;padding:12px}
 .modal-panel{background:#1d1d21;border:1px solid #38383d;border-radius:20px;width:min(560px,100%);height:75dvh;max-height:800px;overflow-y:auto;padding:24px;box-shadow:0 16px 55px #0009}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -121,7 +129,21 @@ form button{flex-shrink:0}
 <div id="loginGate"><div class="login-card"><div class="login-brand">✦ &nbsp; Bot.Mind</div><h1>Bring any<br><em>character</em><br>to life.</h1><p>Create and chat with AI characters.</p><div id="loginGoogleButton"></div><div id="loginStatus" class="login-status">Checking Google sign-in…</div><div class="login-note">Sign in with Google to continue.</div></div></div>
 <main class="app">
 <div class="topbar"><button id="menuToggle" class="menu-toggle" aria-label="Open menu">☰</button><strong>Bot.Mind</strong><button id="profileButton" class="profile-button" aria-label="Account menu">👤</button></div>
-<div id="accountMenu" class="account-menu" hidden><div class="account-label">Guest · Free Plan</div><button id="accountSignIn">Sign in with Google</button><button id="accountSettings">Settings</button><button id="accountUsage">Usage</button></div>
+<div id="accountMenu" class="account-menu" hidden role="menu" aria-label="Account options">
+<div class="account-header"><span id="accountAvatar" class="account-avatar">B</span><span><strong id="accountDisplayName">Bot.Mind</strong><small class="account-label">Guest · Free Plan</small></span></div>
+<button id="accountProfile">♙ &nbsp; Public Profile</button>
+<button id="accountSettings">⚙ &nbsp; Settings</button>
+<button id="accountUsage">▥ &nbsp; Usage</button>
+<button disabled title="Coming soon">ⓒ &nbsp; Coins <small>Coming soon</small></button>
+<button disabled title="Coming soon">🏆 &nbsp; Compete <small>Coming soon</small></button>
+<button disabled title="Coming soon">? &nbsp; Quiz <small>Coming soon</small></button>
+<button id="accountSafety">♥ &nbsp; Safety</button>
+<div class="account-divider"></div>
+<button id="accountContact">✉ &nbsp; Contact Us</button>
+<button id="accountPolicies">▤ &nbsp; Policies</button>
+<div class="account-divider"></div>
+<button id="accountSignIn" class="account-signout">Sign out</button>
+</div>
 <section id="home">
 <div class="discover-head"><input class="search" placeholder="Search characters" id="search" aria-label="Search characters"></div>
 <div id="characters"></div>
@@ -621,6 +643,11 @@ function openModal(kind){
 $('profileButton').onclick=()=>{$('accountMenu').hidden=!$('accountMenu').hidden};
 $('accountUsage').onclick=()=>openModal('Usage');
 $('accountSettings').onclick=()=>openModal('Settings');
+$('accountProfile').onclick=()=>{openModal('Public Profile');$('modalContent').textContent=signedInUser?('Signed in as '+signedInUser.name+'. Your public profile is not yet available.'):'Sign in to view your account.'};
+$('accountSafety').onclick=()=>{openModal('Safety');$('modalContent').textContent='Safety and reporting features are being developed. To report a problem, use Contact Us.'};
+$('accountPolicies').onclick=()=>{openModal('Policies');$('modalContent').textContent='Policy documents are not yet published. Please contact support for information.'};
+$('accountContact').onclick=()=>{window.location.href='mailto:support.botmind@gmail.com?subject=Bot.Mind%20Support'};
+
 let signedInUser=null,googleClientId='';
 async function acceptGoogleCredential(credential){
  const res=await fetch('/api/auth/google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential})});
@@ -654,7 +681,9 @@ async function refreshGoogleAccount(){
   const [cfg,me]=await Promise.all([fetch('/api/auth/config',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Config unavailable');return r.json()}),fetch('/api/auth/me',{cache:'no-store',credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('Session unavailable');return r.json()})]);
   googleClientId=cfg.googleClientId||'';signedInUser=me.user||null;
   if(current!==null)$('ownerEdit').hidden=!ownerCanEdit(current);
-  $('accountMenu').querySelector('.account-label').textContent=signedInUser?(signedInUser.name+(signedInUser.isOwner?' · Owner':' · Free Plan')):'Guest · Free Plan';
+  $('accountMenu').querySelector('.account-label').textContent=signedInUser?(signedInUser.isOwner?'Owner · Free Plan':'Free Plan'):'Guest · Free Plan';
+  $('accountDisplayName').textContent=signedInUser?.name||'Bot.Mind';
+  $('accountAvatar').textContent=(signedInUser?.name||'B').charAt(0).toUpperCase();
   render();
   $('accountSignIn').textContent=signedInUser?'Sign out':'Sign in with Google';
   await renderLoginGate();
