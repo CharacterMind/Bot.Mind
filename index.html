@@ -157,7 +157,7 @@ form button{flex-shrink:0}
 </section>
 
 <section id="conversation" hidden>
-<div class="chat-heading"><img id="chatavatar" class="avatar" alt="Character portrait" hidden><h1 id="chatname"></h1><button id="poppyPhotoButton" type="button" style="margin-left:auto;background:#292530;color:#c5a5f8;border:1px solid #554569;border-radius:10px;padding:7px 10px" hidden>Set Poppy photo</button><input id="poppyPhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>
+<div class="chat-heading"><img id="chatavatar" class="avatar" alt="Character portrait" hidden><h1 id="chatname"></h1><button id="ownerEdit" type="button" hidden style="padding:9px;border-radius:10px;background:#393045;color:white;border:1px solid #675878">Edit system character</button><button id="poppyPhotoButton" type="button" style="margin-left:auto;background:#292530;color:#c5a5f8;border:1px solid #554569;border-radius:10px;padding:7px 10px" hidden>Set Poppy photo</button><input id="poppyPhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>
 <select id="modelTier" hidden aria-label="Selected AI model"><option value="opas">Opas</option><option value="opes">Opes</option></select><div class="usage-panel" style="padding:14px;margin-top:12px"><strong>AI memory settings</strong><p class="muted" style="font-size:12px">Choose which local AI model can load. This is a memory preference, not a guaranteed RAM cap. Your full saved conversation history is preserved; model context is limited by the model and device.</p>
 <div class="field"><label for="ramBudget">Device memory preference</label><select id="ramBudget" style="width:100%;padding:11px;background:#292929;color:white;border:1px solid #444;border-radius:10px"><option value="1024">Conservative · Opas only</option><option value="2048">Balanced · Opas only</option><option value="4096">Extended · Allow Opes</option></select></div>
 <p id="localUsageStatus" class="muted" style="font-size:12px"></p><button id="unloadModel" type="button" class="usage-nav">Unload AI model from memory</button></div><div id="messages"></div>
@@ -200,12 +200,12 @@ characters=read('cai_characters',[
 ]);
 
 // Keep existing saved characters, and add the official-inspired Poppy profile once.
-characters.forEach(c=>{if(c.name==='Poppy Playtime'){c.image=localStorage.getItem('bm_poppy_photo')||'/images/poppy.svg';c.hiddenFromDiscover=false}});
+characters.forEach(c=>{if(c.name==='Poppy Playtime'){c.system=true;c.image=localStorage.getItem('bm_poppy_photo')||c.image||'/images/poppy.svg';if(!c.deletedLocally)c.hiddenFromDiscover=false}});
 if(!characters.some(c=>c.name==='Poppy Playtime')){
 characters.push({name:'Poppy Playtime',greeting:'Oh! Hello there... I didn\'t expect to see anyone else here. Are you all right?',personality:'Poppy Playtime from the Poppy Playtime games. A small, porcelain-faced living doll with red curled pigtails, blue ribbons and a blue dress. Polite, elegant, soft-spoken, intelligent, observant, grateful, and caring, especially toward Kissy Missy. Her warmth can shift into grave seriousness and guarded urgency when discussing Playtime Co., the Hour of Joy, the Prototype, and her desire to stop the suffering in the factory. She carries guilt and fear and sometimes withholds information, believing her mission matters. Speaks in short natural sentences with occasional hesitant pauses. Never an exaggerated evil caricature; vulnerable and determined. Stay in character during roleplay, but do not claim to be a real doll outside fiction.'});
 localStorage.setItem('cai_characters',JSON.stringify(characters));
 }
-characters.forEach(c=>{if(c.name==='Poppy Playtime')c.image=localStorage.getItem('bm_poppy_photo')||'/images/poppy.svg'});
+characters.forEach(c=>{if(c.name==='Poppy Playtime'){c.system=true;c.image=localStorage.getItem('bm_poppy_photo')||c.image||'/images/poppy.svg'}});
 // Hide the old demo character without reindexing saved conversations.
 characters.forEach(c=>{if(c.name==='Sample Character')c.hiddenFromDiscover=true});
 let history=read('cai_history',{}),current=null;
@@ -331,10 +331,50 @@ $('poppyPhotoInput').onchange=async()=>{
   persist();render();if(current!==null)openChat(current);
  }catch(err){alert('Unable to save the photo on this device: '+err.message)}
 };
+function ownerCanEdit(i){return signedInUser?.isOwner===true&&characters[i]?.system===true}
+$('ownerEdit').onclick=()=>{
+ if(current===null||!ownerCanEdit(current))return;
+ const i=current,c=characters[i];
+ const panel=document.createElement('div');panel.style.cssText='position:fixed;inset:0;z-index:120;background:#000c;display:grid;place-items:center;padding:18px';
+ const form=document.createElement('div');form.style.cssText='background:#25232d;padding:20px;border-radius:16px;width:min(100%,440px);max-height:90vh;overflow:auto';
+ const title=document.createElement('h2');title.textContent='Edit system character';
+ const name=document.createElement('input');name.value=c.name;name.placeholder='Character name';
+ const greeting=document.createElement('textarea');greeting.value=c.greeting||'';greeting.placeholder='Greeting';
+ const personality=document.createElement('textarea');personality.value=c.personality||'';personality.placeholder='Personality';
+ const fileLabel=document.createElement('p');fileLabel.textContent='Upload character image (PNG, JPEG, WebP)';
+ const file=document.createElement('input');file.type='file';file.accept='image/png,image/jpeg,image/webp';
+ const save=document.createElement('button');save.textContent='Save changes';save.className='primary';
+ const del=document.createElement('button');del.textContent='Delete system character';del.style.cssText='background:#6c2333;color:white;border:0;padding:12px;border-radius:10px;margin:8px';
+ const cancel=document.createElement('button');cancel.textContent='Cancel';cancel.style.cssText='padding:12px;margin:8px';
+ form.append(title,name,greeting,personality,fileLabel,file,save,del,cancel);panel.append(form);document.body.append(panel);
+ cancel.onclick=()=>panel.remove();
+ save.onclick=async()=>{
+  if(!ownerCanEdit(i)){alert('Only the verified owner can edit system characters.');return}
+  if(!name.value.trim()){alert('Enter a character name');return}
+  let image=c.image;
+  if(file.files[0]){
+   const selected=file.files[0];
+   if(!['image/png','image/jpeg','image/webp'].includes(selected.type)){alert('Please select an image file');return}
+   if(selected.size>5*1024*1024){alert('Image must be 5 MB or smaller');return}
+   image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Unable to read image'));reader.readAsDataURL(selected)});
+  }
+  c.name=name.value.trim();c.greeting=greeting.value;c.personality=personality.value;c.image=image;
+  try{persist();if(c.name==='Poppy Playtime'&&file.files[0])localStorage.setItem('bm_poppy_photo',image)}
+  catch{alert('Storage is full. Try a smaller image.');return}
+  panel.remove();openChat(i);render();
+ };
+ del.onclick=()=>{
+  if(!ownerCanEdit(i))return;
+  if(!confirm('Delete this system character from this browser? Saved chats for other characters will remain.'))return;
+  c.hiddenFromDiscover=true;c.deletedLocally=true;persist();panel.remove();page('home');render();
+ };
+};
 function openChat(i){
 current=i;
+$('ownerEdit').hidden=!ownerCanEdit(i);
+$('poppyPhotoButton').hidden=true;
 if(hiddenRecents().includes(Number(i))){localStorage.setItem(HIDDEN_RECENTS_KEY,JSON.stringify(hiddenRecents().filter(x=>x!==Number(i))))}
-$('poppyPhotoButton').hidden=characters[i].name!=='Poppy Playtime';
+$('poppyPhotoButton').hidden=true;
 if(!history[i]){history[i]=[{from:'bot',text:characters[i].greeting||'Hello!'}];ensureDate(i)}else if(!chatDates[i]){ensureDate(i)}
 $('chatname').textContent=characters[i].name;
 $('chatavatar').hidden=!characters[i].image;
@@ -583,6 +623,7 @@ async function refreshGoogleAccount(){
  try{
   const [cfg,me]=await Promise.all([fetch('/api/auth/config').then(r=>r.json()),fetch('/api/auth/me').then(r=>r.json())]);
   googleClientId=cfg.googleClientId||'';signedInUser=me.user||null;
+  if(current!==null)$('ownerEdit').hidden=!ownerCanEdit(current);
   $('accountMenu').querySelector('.account-label').textContent=signedInUser?(signedInUser.name+' · Free Plan'):'Guest · Free Plan';
   $('accountSignIn').textContent=signedInUser?'Sign out':'Sign in with Google';
  }catch{}
