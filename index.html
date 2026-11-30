@@ -356,6 +356,9 @@ $('poppyPhotoInput').onchange=async()=>{
   persist();render();if(current!==null)openChat(current);
  }catch(err){alert('Unable to save the photo on this device: '+err.message)}
 };
+const visionFilters={normal:'none',deuteranopia:'sepia(.18) saturate(.65) hue-rotate(-12deg)',deuteranomaly:'sepia(.08) saturate(.83) hue-rotate(-5deg)',protanopia:'sepia(.25) saturate(.55) hue-rotate(12deg)',protanomaly:'sepia(.12) saturate(.82) hue-rotate(5deg)',tritanopia:'sepia(.3) saturate(.65) hue-rotate(55deg)',tritanomaly:'sepia(.13) saturate(.85) hue-rotate(20deg)',achromatopsia:'grayscale(1)',achromatomaly:'grayscale(.65)'};
+function applyVisionMode(){const mode=localStorage.getItem('bm_vision_mode')||'normal';document.documentElement.style.filter=visionFilters[mode]||'none'}
+applyVisionMode();
 function ownerCanEdit(i){return signedInUser?.isOwner===true&&characters[i]?.system===true}
 $('ownerEdit').onclick=()=>{
  if(current===null||!ownerCanEdit(current))return;
@@ -381,9 +384,18 @@ $('ownerEdit').onclick=()=>{
  const colorRow=document.createElement('div');colorRow.style.cssText='display:flex;align-items:center;gap:14px';
  const accent=document.createElement('input');accent.type='color';accent.value=/^#[0-9a-f]{6}$/i.test(c.accentColor||'')?c.accentColor:'#c084fc';accent.style.cssText='width:58px;height:44px;padding:2px;border:0;background:transparent';
  const colorText=document.createElement('span');colorText.textContent='Accent color';colorText.style.cssText='color:#aaa';colorRow.append(colorText,accent);
+ const visionWrap=document.createElement('div');visionWrap.style.cssText='display:flex;flex-direction:column;gap:8px;margin-top:8px';
+ const visionLabel=document.createElement('label');visionLabel.textContent='Color vision accessibility';visionLabel.style.cssText='color:#a6a0b2;font-size:14px;font-weight:600';
+ const visionSelect=document.createElement('select');visionSelect.setAttribute('aria-label','Color vision accessibility');visionSelect.style.cssText='width:100%;background:#201e27;border:1px solid #403849;border-radius:10px;padding:13px;color:#fff;font:inherit';
+ const visionOptions=[['normal','👁 Normal'],['deuteranopia','Deuteranopia (green weak)'],['deuteranomaly','Deuteranomaly (green weak, mild)'],['protanopia','Protanopia (red weak)'],['protanomaly','Protanomaly (red weak, mild)'],['tritanopia','Tritanopia (blue-yellow)'],['tritanomaly','Tritanomaly (blue-yellow, mild)'],['achromatopsia','Achromatopsia'],['achromatomaly','Achromatomaly (partial)']];
+ visionOptions.forEach(([value,label])=>{const o=document.createElement('option');o.value=value;o.textContent=label;visionSelect.append(o)});
+ visionSelect.value=localStorage.getItem('bm_vision_mode')||'normal';
+ const visionHelp=document.createElement('small');visionHelp.textContent='Optional visual simulation. Normal is the default. This changes your display only.';visionHelp.style.cssText='color:#8c8495';
+ visionSelect.onchange=()=>{localStorage.setItem('bm_vision_mode',visionSelect.value);applyVisionMode()};
+ visionWrap.append(visionLabel,visionSelect,visionHelp);
  const save=document.createElement('button');save.textContent='Save Changes';save.className='primary';save.style.cssText='background:linear-gradient(90deg,#9659f6,#8134e8);width:100%;padding:16px;border:0;border-radius:12px;font-weight:700;font-size:17px;margin-top:12px';
  const del=document.createElement('button');del.textContent='Delete character';del.style.cssText='background:transparent;color:#ff777e;border:1px solid #63323d;padding:13px;border-radius:12px;margin-top:8px';
- form.append(header,photoWrap,hint,field('Character name',name,60),field('Tagline',tagline,160),field('Description',description,2000),field('Greeting',greeting),field('Character Persona — how they think and speak',personality),colorRow,save,del);
+ form.append(header,photoWrap,hint,field('Character name',name,60),field('Tagline',tagline,160),field('Description',description,2000),field('Greeting',greeting),field('Character Persona — how they think and speak',personality),colorRow,visionWrap,save,del);
  panel.append(form);document.body.append(panel);
  cancel.onclick=()=>panel.remove();
  save.onclick=async()=>{
