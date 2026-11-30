@@ -409,7 +409,10 @@ $('sendform').onsubmit=async e=>{
   const status=view.wrapper.querySelector('.token-count');
   const generator=await loadLocalModel(tier,msg=>{if(view?.wrapper.isConnected)status.textContent=msg});
   status.textContent='Generating on this device…';
-  const messages=[{role:'system',content:'Roleplay as '+String(character.name||'Character')+'. Personality: '+String(character.personality||'Friendly')+'. Respond naturally and personally. Never invent memories. Do not speak for the user.'},
+  const tierInstruction=tier==='opas'
+   ?'You are Opas, the fast conversational model. Answer naturally, clearly and concisely. Prioritize direct replies, friendly tone, and quick turn-taking. For difficult questions, acknowledge uncertainty instead of bluffing.'
+   :'You are Opes, the detailed conversational model. Be thoughtful, nuanced, and clear. Consider the context and constraints, explain complex ideas when helpful, and avoid unnecessary verbosity. Acknowledge uncertainty rather than inventing facts.';
+  const messages=[{role:'system',content:tierInstruction+' Roleplay as '+String(character.name||'Character')+'. Personality: '+String(character.personality||'Friendly')+'. Stay consistent with this character. Never invent memories. Do not speak for the user.'},
    ...past.filter(m=>m.from==='me'||m.from==='bot').map(m=>({role:m.from==='me'?'user':'assistant',content:m.text})),
    {role:'user',content:text}];
   const result=await generator(messages,{max_new_tokens:tier==='opes'?180:110,do_sample:true,temperature:0.8,top_p:0.9,return_full_text:false});
