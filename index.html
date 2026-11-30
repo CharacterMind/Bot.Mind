@@ -147,7 +147,7 @@ form button{flex-shrink:0}
 <input id="message" placeholder="Message" autocomplete="off">
 <button class="primary">Send</button>
 </form>
-<p class="muted" style="font-size:12px">Opas and Opes require our own trained model server. Token totals are shown when the server reports them.</p>
+<p class="muted" style="font-size:12px">AI replies run locally on your device. First use downloads a large open-weight model. Opas and Opes are not yet custom-trained; device memory and browser compatibility vary.</p>
 </section>
 </main>
 
@@ -365,52 +365,68 @@ function updateLiveBubble(view,text,characterIndex){
  if(characters[characterIndex]?.name==='Poppy Playtime')appendPoppyText(bubble,text);
  else bubble.textContent=text;
 }
+// Browser-local inference: the user's device performs real neural-network generation.
+// This is an unmodified open-weight model until a separately trained adapter is exported.
+let localGenerator=null,loadedTier=null,loadingPromise=null;
+const LOCAL_MODELS={
+ opas:'onnx-community/Qwen2.5-0.5B-Instruct',
+ opes:'onnx-community/Qwen2.5-1.5B-Instruct'
+};
+async function loadLocalModel(tier,onStatus){
+ if(localGenerator&&loadedTier===tier)return localGenerator;
+ if(loadingPromise)return loadingPromise.then(()=>loadLocalModel(tier,onStatus));
+ loadingPromise=(async()=>{
+  onStatus('Downloading AI model on first use. This can take several minutes and use substantial storage.');
+  const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
+  env.allowLocalModels=false;
+  const generator=await pipeline('text-generation',LOCAL_MODELS[tier],{device:'wasm',dtype:'q4',progress_callback:p=>{
+   if(p.status==='progress'&&Number.isFinite(p.progress))onStatus('Loading AI model · '+Math.round(p.progress)+'%');
+  }});
+  localGenerator=generator;loadedTier=tier;
+  return generator;
+ })();
+ try{return await loadingPromise}finally{loadingPromise=null}
+}
+function getGeneratedText(result){
+ const value=result?.[0]?.generated_text;
+ if(typeof value==='string')return value;
+ if(Array.isArray(value))return [...value].reverse().find(x=>x.role==='assistant')?.content||'';
+ return '';
+}
 $('sendform').onsubmit=async e=>{
  e.preventDefault();
  const text=$('message').value.trim();
  if(!text||current===null)return;
- const idx=current,character=characters[idx];
- const past=history[idx].slice(-20);
+ const idx=current,character=characters[idx],tier=$('modelTier').value;
+ const past=(history[idx]||[]).slice(-12);
  history[idx].push({from:'me',text});
  ensureDate(idx);$('message').value='';persist();renderMessages();
  const button=$('sendform').querySelector('button');button.disabled=true;
- let view=null,generated='',finished=false,exactTokens=null;
+ let view=null;
  try{
-  const response=await fetch('/api/chat-stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,character,tier:$('modelTier').value,history:past.concat([{from:'me',text}])})});
-  if(!response.ok){const error=await response.json();throw new Error(error.error||'AI service unavailable')}
   view=makeBotMessage({text:''},character.name==='Poppy Playtime');
   if(current===idx)$('messages').append(view.wrapper);
-  view.wrapper.querySelector('.token-count').textContent='Generating · tokens pending';
-  const reader=response.body.getReader(),decoder=new TextDecoder();
-  let pending='',kind='message';
-  const handle=(frame)=>{
-   kind='message';let payload='';
-   for(const line of frame.split('\n')){if(line.startsWith('event:'))kind=line.slice(6).trim();if(line.startsWith('data:'))payload+=line.slice(5).trim()}
-   if(!payload)return;
-   let data;try{data=JSON.parse(payload)}catch{return}
-   if(kind==='delta'){
-    generated+=data.text;
-    if(current===idx&&view.wrapper.isConnected)updateLiveBubble(view,generated,idx);
-   }else if(kind==='done'){
-    finished=true;exactTokens=data.completionTokens;
-    if(data.usage)displayUsage(data.usage);
-    if(view.wrapper.isConnected)view.wrapper.querySelector('.token-count').textContent=exactTokens===null?'Tokens unavailable from provider':exactTokens+' output tokens · exact';
-   }else if(kind==='error')throw new Error(data.error);
-  };
-  while(true){
-   const {value,done}=await reader.read();if(done)break;
-   pending+=decoder.decode(value,{stream:true});
-   let pos;while((pos=pending.indexOf('\n\n'))!==-1){const frame=pending.slice(0,pos);pending=pending.slice(pos+2);handle(frame)}
-  }
-  if(!finished)throw new Error('Generation interrupted');
-  history[idx].push({from:'bot',text:generated,tokens:exactTokens});
+  const status=view.wrapper.querySelector('.token-count');
+  const generator=await loadLocalModel(tier,msg=>{if(view?.wrapper.isConnected)status.textContent=msg});
+  status.textContent='Generating on this device…';
+  const messages=[{role:'system',content:'Roleplay as '+String(character.name||'Character')+'. Personality: '+String(character.personality||'Friendly')+'. Respond naturally and personally. Never invent memories. Do not speak for the user.'},
+   ...past.filter(m=>m.from==='me'||m.from==='bot').map(m=>({role:m.from==='me'?'user':'assistant',content:m.text})),
+   {role:'user',content:text}];
+  const result=await generator(messages,{max_new_tokens:tier==='opes'?180:110,do_sample:true,temperature:0.8,top_p:0.9,return_full_text:false});
+  const generated=getGeneratedText(result).trim();
+  if(!generated)throw Error('The AI did not generate a reply. Try again.');
+  if(current===idx&&view.wrapper.isConnected)updateLiveBubble(view,generated,idx);
+  // Use the exact tokenizer, not a words-to-tokens estimate.
+  let tokenCount=null;
+  try{const tokens=generator.tokenizer.encode(generated,{add_special_tokens:false});tokenCount=tokens.length}catch{}
+  if(view.wrapper.isConnected)status.textContent=tokenCount===null?'Token count unavailable':tokenCount+' output tokens · tokenizer';
+  history[idx].push({from:'bot',text:generated,tokens:tokenCount});
   persist();
  }catch(err){
   if(view?.wrapper.isConnected)view.wrapper.remove();
-  const msg=err.message||'AI service unavailable';
+  const msg='Local AI unavailable: '+(err?.message||String(err))+'. Try Opas on a device with more free memory, or use a compatible desktop browser.';
   history[idx].push({from:'system',text:msg});
-  persist();
-  if(current===idx)renderMessages();
+  persist();if(current===idx)renderMessages();
  }finally{button.disabled=false}
 };
 
