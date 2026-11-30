@@ -26,16 +26,31 @@ h1{font-size:27px;margin:0 0 24px}
 form{display:flex;gap:8px}
 form input{flex:1}
 form button{flex-shrink:0}
+.usage-panel{background:#202020;border:1px solid #343434;border-radius:18px;padding:20px;margin:14px 0 22px}
+.usage-head,.usage-label{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.usage-head h2{font-size:20px;margin:0}.usage-label{margin-top:24px;font-size:14px}
+.usage-track{height:9px;background:#3a3a3a;border-radius:100px;overflow:hidden;margin-top:12px}
+.usage-fill{height:100%;width:0;background:#e3dfd8;border-radius:100px;transition:width .3s}
+.usage-foot{color:#aaa;font-size:12px;margin-top:12px}
+.usage-nav{font-size:13px;background:#292929;border:1px solid #444;border-radius:9px;color:white;padding:9px 12px;cursor:pointer}
 </style>
 </head>
 <body>
 <main class="app">
 <section id="home">
 <h1>Bot.Mind</h1>
-<input class="search" placeholder="Search characters" id="search">
+<button class="usage-nav" id="usageOpen">Usage</button><input class="search" placeholder="Search characters" id="search">
 <div id="characters"></div>
 </section>
 
+<section id="usage" hidden>
+<h1>Usage</h1><div class="usage-panel">
+<div class="usage-head"><h2>Plan usage limits</h2><span class="muted">Free Plan</span></div>
+<div class="usage-label"><strong>Current session</strong><strong id="usagePercent">0% used</strong></div>
+<div class="usage-track" role="progressbar" aria-label="Current session usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="usageTrack"><div class="usage-fill" id="usageFill"></div></div>
+<div class="usage-foot" id="usageReset">Your 5-hour session starts when you send a message.</div>
+</div><p class="muted" style="font-size:13px">Free Plan has no weekly limit. Usage is estimated until a language model is connected.</p>
+</section>
 <section id="chats" hidden>
 <h1>Chats</h1>
 <div id="chatlist"></div>
@@ -108,7 +123,7 @@ localStorage.setItem('cai_history',JSON.stringify(history))
 }
 
 function page(id){
-['home','chats','create','conversation'].forEach(x=>$(x).hidden=x!==id);
+['home','chats','create','conversation','usage'].forEach(x=>$(x).hidden=x!==id);
 document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id))
 }
 
@@ -197,10 +212,11 @@ headers:{'Content-Type':'application/json'},
 body:JSON.stringify({message:text,character,history:history[characterIndex].slice(-12)})
 });
 const data=await response.json();
+if(data.usage)displayUsage(data.usage);
 if(!response.ok)throw new Error(data.error||'Server error');
 history[characterIndex].push({from:'bot',text:data.reply});
 }catch(err){
-history[characterIndex].push({from:'bot',text:'Sorry, the chat server is unavailable right now. Please try again.'});
+history[characterIndex].push({from:'bot',text:err.message.startsWith('Session limit reached')?err.message:'Sorry, the chat server is unavailable right now. Please try again.'});
 }finally{
 button.disabled=false;
 persist();
@@ -208,6 +224,30 @@ if(current===characterIndex)renderMessages();
 }
 };
 
+let latestUsage=null;
+function displayUsage(u){
+ latestUsage=u;
+ $('usagePercent').textContent=u.percentage+'% used';
+ $('usageFill').style.width=u.percentage+'%';
+ $('usageTrack').setAttribute('aria-valuenow',u.percentage);
+ updateResetLabel();
+}
+function updateResetLabel(){
+ if(!latestUsage)return;
+ const ms=latestUsage.resetAt-Date.now();
+ if(!latestUsage.resetAt||ms<=0){
+ $('usageReset').textContent=latestUsage.resetAt?'Session ready to reset — refresh to update.':'Your 5-hour session starts when you send a message.';
+ return;
+ }
+ const hours=Math.floor(ms/3600000),minutes=Math.ceil((ms%3600000)/60000);
+ $('usageReset').textContent='Resets in '+(hours?hours+' hr ':'')+minutes+' min';
+}
+async function refreshUsage(){
+ try{const r=await fetch('/api/usage');if(r.ok)displayUsage(await r.json());}catch{}
+}
+$('usageOpen').onclick=()=>{page('usage');refreshUsage()};
+setInterval(updateResetLabel,30000);
+refreshUsage();
 render();
 </script>
 </body>
