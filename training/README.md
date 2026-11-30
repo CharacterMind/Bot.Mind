@@ -1,16 +1,26 @@
-# Bot.Mind: zero-budget model training starter
+# Bot.Mind: Opas and Opes — zero-budget training prototype
 
-This is a **prototype**, not a deployed self-hosted AI. The website's Node.js backend already exists; its currently configured hosted inference requires an API key. No trained model is currently running on Render.
+**Current status:** Training scripts and automated backend tests exist. Neither model has been fine-tuned, benchmarked, or deployed. The live chat requires a separate inference server; it will not produce scripted fallback responses.
 
-## Train a small model
-1. Open a free Google Colab notebook with a GPU runtime **if available**.
-2. Copy the contents of `train_colab.py` into a Colab code cell.
-3. Run it and upload `poppy_examples.jsonl` when prompted.
-4. Download the generated `botmind-poppy-adapter.zip` file.
+## Two model tiers
 
-The script fine-tunes **Qwen2.5-0.5B-Instruct** with LoRA. Ten examples are only enough to test the pipeline, **not** to produce a convincing character AI. Expand the dataset with original, varied dialogue and evaluate results before deployment. Training an entire foundation model from scratch for free is not realistic.
+| Tier | Base model | Goal |
+|---|---|---|
+| Opas | Qwen2.5-0.5B-Instruct | Fast, lightweight chat (Haiku-inspired product tier, not equivalent capability) |
+| Opes | Qwen2.5-1.5B-Instruct | More detailed chat (Sonnet-inspired product tier, not equivalent capability) |
 
-## Serving and costs
-The LoRA adapter is **not a standalone inference service**. It needs the original base model, compatible inference software, and sufficient RAM/compute. Render's free web instance is not an appropriate always-on host for this model. Free Colab runtimes disconnect and cannot guarantee continuous availability. A future backend integration can call a user-operated inference server when one is available; until then the site should clearly report that AI is not configured, rather than use scripted replies.
+Both tiers use the same initial original Poppy roleplay dataset and independent LoRA adapters. Ten examples are only enough to smoke-test fine-tuning. Expand and validate the dataset before evaluating conversational quality.
 
-No paid services or billing steps are required by these training files. Never commit tokens, credentials, or private chat histories to GitHub. Avoid using real users' private conversations as training data without consent.
+## Training on free Colab (when GPU access is available)
+
+Open a Google Colab notebook. Paste the contents of `training/train_colab.py` into a cell and run. It defaults to **Opas**. For **Opes**, change `default="opas"` to `default="opes"` in the notebook script before running. Upload `training/poppy_examples.jsonl` when prompted. Save the resulting adapter ZIP for each tier.
+
+The adapter is **not a standalone model**. Each adapter must be loaded with its matching Qwen base model in an inference server that implements an OpenAI-compatible streaming `/chat/completions` endpoint. The Bot.Mind Render backend uses `AI_BASE_URL` to reach that server. Set `OPAS_MODEL` and `OPES_MODEL` to the model identifiers exposed by the server. `AI_API_KEY` is optional if your own inference server doesn't require authentication; protect any publicly accessible inference server.
+
+**Do not set up billing.** Free Colab sessions are limited, can disconnect, and cannot guarantee 24/7 hosting. Render free hosting cannot reliably run these models as an inference service.
+
+## Testing
+
+Run `node --check server.js`, `node --test tests/*.test.js`, and `python -m py_compile training/train_colab.py`. GitHub Actions runs these checks on pushes. The backend tests use a mock inference server and **do not prove that a trained model works**. Model training and inference must be evaluated separately.
+
+Never commit secrets, private chat histories, or downloaded model weights to GitHub.
