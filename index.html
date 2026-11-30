@@ -157,7 +157,7 @@ form button{flex-shrink:0}
 </section>
 
 <section id="conversation" hidden>
-<div class="chat-heading"><img id="chatavatar" class="avatar" alt="Character portrait" hidden><h1 id="chatname"></h1></div>
+<div class="chat-heading"><img id="chatavatar" class="avatar" alt="Character portrait" hidden><h1 id="chatname"></h1><button id="poppyPhotoButton" type="button" style="margin-left:auto;background:#292530;color:#c5a5f8;border:1px solid #554569;border-radius:10px;padding:7px 10px" hidden>Set Poppy photo</button><input id="poppyPhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>
 <select id="modelTier" hidden aria-label="Selected AI model"><option value="opas">Opas</option><option value="opes">Opes</option></select><div class="usage-panel" style="padding:14px;margin-top:12px"><strong>AI memory settings</strong><p class="muted" style="font-size:12px">Choose which local AI model can load. This is a memory preference, not a guaranteed RAM cap. Your full saved conversation history is preserved; model context is limited by the model and device.</p>
 <div class="field"><label for="ramBudget">Device memory preference</label><select id="ramBudget" style="width:100%;padding:11px;background:#292929;color:white;border:1px solid #444;border-radius:10px"><option value="1024">Conservative · Opas only</option><option value="2048">Balanced · Opas only</option><option value="4096">Extended · Allow Opes</option></select></div>
 <p id="localUsageStatus" class="muted" style="font-size:12px"></p><button id="unloadModel" type="button" class="usage-nav">Unload AI model from memory</button></div><div id="messages"></div>
@@ -200,12 +200,12 @@ characters=read('cai_characters',[
 ]);
 
 // Keep existing saved characters, and add the official-inspired Poppy profile once.
-characters.forEach(c=>{if(c.name==='Poppy Playtime'){c.image='/images/poppy.svg';c.hiddenFromDiscover=false}});
+characters.forEach(c=>{if(c.name==='Poppy Playtime'){c.image=localStorage.getItem('bm_poppy_photo')||'/images/poppy.svg';c.hiddenFromDiscover=false}});
 if(!characters.some(c=>c.name==='Poppy Playtime')){
 characters.push({name:'Poppy Playtime',greeting:'Oh! Hello there... I didn\'t expect to see anyone else here. Are you all right?',personality:'Poppy Playtime from the Poppy Playtime games. A small, porcelain-faced living doll with red curled pigtails, blue ribbons and a blue dress. Polite, elegant, soft-spoken, intelligent, observant, grateful, and caring, especially toward Kissy Missy. Her warmth can shift into grave seriousness and guarded urgency when discussing Playtime Co., the Hour of Joy, the Prototype, and her desire to stop the suffering in the factory. She carries guilt and fear and sometimes withholds information, believing her mission matters. Speaks in short natural sentences with occasional hesitant pauses. Never an exaggerated evil caricature; vulnerable and determined. Stay in character during roleplay, but do not claim to be a real doll outside fiction.'});
 localStorage.setItem('cai_characters',JSON.stringify(characters));
 }
-characters.forEach(c=>{if(c.name==='Poppy Playtime')c.image='/images/poppy.svg'});
+characters.forEach(c=>{if(c.name==='Poppy Playtime')c.image=localStorage.getItem('bm_poppy_photo')||'/images/poppy.svg'});
 // Hide the old demo character without reindexing saved conversations.
 characters.forEach(c=>{if(c.name==='Sample Character')c.hiddenFromDiscover=true});
 let history=read('cai_history',{}),current=null;
@@ -296,8 +296,24 @@ renderRecent($('chatlist'),false);
 renderRecent($('sideCharacters'),true);
 }
 
+$('poppyPhotoButton').onclick=()=>$('poppyPhotoInput').click();
+$('poppyPhotoInput').onchange=async()=>{
+ const file=$('poppyPhotoInput').files?.[0];if(!file)return;
+ if(!['image/png','image/jpeg','image/webp'].includes(file.type)){alert('Choose a PNG, JPEG or WebP image.');return}
+ try{
+  const image=await createImageBitmap(file);
+  const canvas=document.createElement('canvas'),scale=Math.min(1,600/Math.max(image.width,image.height));
+  canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);image.close();
+  const url=canvas.toDataURL('image/webp',.82);
+  localStorage.setItem('bm_poppy_photo',url);
+  characters.forEach(c=>{if(c.name==='Poppy Playtime')c.image=url});
+  persist();render();if(current!==null)openChat(current);
+ }catch(err){alert('Unable to save the photo on this device: '+err.message)}
+};
 function openChat(i){
 current=i;
+$('poppyPhotoButton').hidden=characters[i].name!=='Poppy Playtime';
 if(!history[i]){history[i]=[{from:'bot',text:characters[i].greeting||'Hello!'}];ensureDate(i)}else if(!chatDates[i]){ensureDate(i)}
 $('chatname').textContent=characters[i].name;
 $('chatavatar').hidden=!characters[i].image;
