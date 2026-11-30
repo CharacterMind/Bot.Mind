@@ -99,7 +99,7 @@ async function getProviderReply(provider,messages){
   body={systemInstruction:{parts:[{text:system}]},contents:turns,generationConfig:{maxOutputTokens:max_tokens,temperature:0.8}};
  }else{
   const base=provider.type==="groq"?"https://api.groq.com/openai/v1":provider.type==="ollama"?process.env.OLLAMA_BASE_URL:AI_BASE_URL;
-  url=base.replace(/\\/$/,"")+"/chat/completions";
+  url=base.replace(/\/$/,"")+"/chat/completions";
   const key=provider.type==="groq"?process.env.GROQ_API_KEY:provider.type==="cpu"?AI_API_KEY:process.env.OLLAMA_API_KEY;
   if(key)headers.Authorization="Bearer "+key;
   body={model:provider.model,messages,stream:true,temperature:0.8,max_tokens};
@@ -111,7 +111,7 @@ async function getProviderReply(provider,messages){
  for await(const chunk of response.body){
   buffer+=decoder.decode(chunk,{stream:true});
   let split;
-  while((split=buffer.indexOf("\\n"))>=0){
+  while((split=buffer.indexOf("\n"))>=0){
    const line=buffer.slice(0,split).trim();buffer=buffer.slice(split+1);
    if(!line.startsWith("data:"))continue;
    const data=line.slice(5).trim();if(data==="[DONE]")continue;
