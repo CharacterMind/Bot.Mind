@@ -109,6 +109,14 @@ const server = http.createServer((req, res) => {
     req.on("error", () => { if (!res.headersSent && !res.destroyed) json(res, 400, {error:"Request failed"}); });
     return;
   }
+  if (req.method === "GET" && pathname === "/images/poppy.png") {
+    const imagePath=path.join(__dirname,"images","poppy.png");
+    return fs.readFile(imagePath,(err,data)=>{
+      if(err)return json(res,404,{error:"Poppy portrait has not been uploaded yet"});
+      res.writeHead(200,{"Content-Type":"image/png","Cache-Control":"public, max-age=3600","X-Content-Type-Options":"nosniff"});
+      res.end(data);
+    });
+  }
   if (req.method === "GET" && (pathname === "/" || pathname === "/index.html")) {
     return fs.readFile(htmlPath, (err, data) => {
       if (err) return json(res, 500, {error:"Unable to load website"});
