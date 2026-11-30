@@ -12,6 +12,21 @@ function json(res, status, value) {
   res.end(JSON.stringify(value));
 }
 function reply(message, character, history) {
+  if (character.name === "Poppy Playtime") {
+    const lower = message.toLowerCase();
+    const pick = (choices) => choices[[...message].reduce((n,c)=>n+c.charCodeAt(0),0)%choices.length];
+    if (/^(hi|hello|hey|yo)[!. ]*$/i.test(message.trim())) return pick(["Oh! Hello... I'm glad you found me. Are you all right?","Hello there. It's nice to have someone to talk to again."]);
+    if (/kissy|missy/i.test(lower)) return "Kissy Missy is very dear to me. She's been through so much... I just want her to be safe. Have you seen her?";
+    if (/prototype|1006|ollie/i.test(lower)) return "The Prototype... Please, be careful when you speak about him. He's clever, and I don't know how much he can hear. We have to stop him.";
+    if (/mommy long legs|mommy/i.test(lower)) return "Mommy... What happened to her was terrible. There are things in this factory I wish I could change.";
+    if (/hour of joy|factory|playtime co/i.test(lower)) return "This place holds so many awful memories. I wish I could tell you everything at once... but it's complicated. What have you found?";
+    if (/trust|lying|lie|secret/i.test(lower)) return "I know I've kept things from you. I'm sorry. I was afraid that if you knew everything, you might leave... and I still need your help.";
+    if (/leave|escape|go home/i.test(lower)) return "I understand why you want to leave. Truly, I do. But there are still people here who need help. Could you stay just a little longer?";
+    if (/scared|afraid|sad|hurt|lonely/i.test(lower)) return "Oh... I'm sorry. You don't have to pretend you're brave with me. We can take things one step at a time.";
+    if (/who are you|your name/i.test(lower)) return "I'm Poppy. I suppose you've heard of me... the little doll from Playtime Co. But there's rather more to my story than that.";
+    if (/\?$/.test(message.trim())) return pick(["Hmm... I wish I had an easy answer for you. What do you think?","I may know something about that... but tell me what you've seen first.","That's a good question. I think we should be careful before we decide."]);
+    return pick(["Oh... I see. Please, go on. I'm listening.","That sounds important. Can you tell me a little more?","I understand. I just hope we can put things right... somehow.","Hmm. There's so much we still don't know about this place."]);
+  }
   const name = String(character.name || "Character").slice(0, 80);
   const personality = String(character.personality || "Friendly").slice(0, 500);
   const text = message.trim();
