@@ -64,7 +64,7 @@ form button{flex-shrink:0}
 .bot-message{margin:16px 0 20px;max-width:92%}
 .bot-message .bubble{max-width:100%;margin:0;background:#202027;border-radius:17px;padding:16px 17px;line-height:1.65;font-weight:600;font-size:17px;overflow-wrap:anywhere}
 .bot-message .token-count{font-size:12px;color:#999aa5;margin:7px 4px;font-variant-numeric:tabular-nums}
-.poppy-word:nth-child(odd){color:#4aa8ff}.poppy-word:nth-child(even){color:#ff586f}
+.poppy-letter{color:var(--letter-color,#4aa8ff)}
 .bot-message .typing-cursor{display:inline-block;width:2px;height:1em;background:#4aa8ff;margin-left:3px;vertical-align:-2px;animation:blink .7s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.bot-message .typing-cursor{animation:none}}
@@ -284,6 +284,23 @@ page('conversation');
 persist()
 }
 
+const POPPY_COLORS=['#4aa8ff','#ff586f'];
+function shufflePoppyLetters(){
+ document.querySelectorAll('.poppy-letter').forEach(el=>{
+  el.style.setProperty('--letter-color',POPPY_COLORS[Math.random()<.5?0:1]);
+ });
+}
+document.addEventListener('pointerdown',shufflePoppyLetters,{passive:true});
+function appendPoppyText(target,text){
+ for(const ch of text){
+  if(/\\s/.test(ch)){target.append(document.createTextNode(ch));continue}
+  const letter=document.createElement('span');
+  letter.className='poppy-letter';
+  letter.textContent=ch;
+  letter.style.setProperty('--letter-color',POPPY_COLORS[Math.random()<.5?0:1]);
+  target.append(letter);
+ }
+}
 function estimatedTokens(text){return Math.max(1,Math.ceil(new TextEncoder().encode(text).length/4))}
 function makeBotMessage(m,isPoppy){
  const wrapper=document.createElement('div');wrapper.className='bot-message';
@@ -294,7 +311,7 @@ function makeBotMessage(m,isPoppy){
  function fill(n){
   bubble.replaceChildren();
   for(let j=0;j<n;j++){
-   if(isPoppy){const span=document.createElement('span');span.className='poppy-word';span.textContent=words[j];bubble.append(span)}
+   if(isPoppy)appendPoppyText(bubble,words[j]);
    else bubble.append(document.createTextNode(words[j]));
   }
   count.textContent=estimatedTokens(words.slice(0,n).join(''))+' tokens';
