@@ -141,6 +141,8 @@ form button{flex-shrink:0}
 .message-action-sheet button{display:block;width:100%;background:transparent;border:0;border-bottom:1px solid #47474a;color:#f8f8f8;text-align:left;padding:18px 22px;font-size:17px}
 .message-action-sheet button:last-child{border-bottom:0}
 .message-action-close{width:100%;border:0;border-radius:24px;background:#373739;color:white;padding:17px;font-size:17px}
+body.in-chat #profileButton{display:none!important}
+.character-details-overlay{position:fixed;inset:0;background:#0009;z-index:350;display:flex;justify-content:flex-end}.character-details-panel{background:#111018;color:#f4eefb;width:min(440px,88vw);height:100%;overflow:auto;padding:24px 18px;box-shadow:-8px 0 40px #0007}.character-details-panel button{display:block;width:100%;padding:13px 15px;margin:9px 0;background:#1c1a24;border:1px solid #37313f;border-radius:12px;color:inherit;text-align:left;font:inherit}.character-details-panel .danger{color:#ff858d}
 </style>
 </head>
 <body>
@@ -450,6 +452,29 @@ $('ownerEdit').onclick=()=>{
   c.hiddenFromDiscover=true;c.deletedLocally=true;persist();panel.remove();page('home');render();
  };
 };
+function openCharacterDetails(){
+ if(current===null)return;
+ const c=characters[current],owner=ownerCanEdit(current);
+ const overlay=document.createElement('div');overlay.className='character-details-overlay';
+ const panel=document.createElement('div');panel.className='character-details-panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Character details');
+ const add=(label,action,cls)=>{const b=document.createElement('button');b.textContent=label;if(cls)b.className=cls;b.onclick=action;panel.append(b);return b};
+ add('←  Back to chat',()=>overlay.remove());
+ const head=document.createElement('div');head.style.cssText='display:flex;align-items:center;gap:16px;margin:25px 0';
+ if(c.image){const img=document.createElement('img');img.src=c.image;img.alt='';img.style.cssText='width:90px;height:90px;object-fit:cover;border-radius:16px';head.append(img)}
+ const title=document.createElement('div');const h=document.createElement('h2');h.textContent=c.name;h.style.margin='0';title.append(h);
+ const sub=document.createElement('p');sub.textContent=c.tagline||c.description||'Character on Bot.Mind';sub.style.cssText='color:#999;font-size:13px';title.append(sub);head.append(title);panel.append(head);
+ const friendship=document.createElement('div');friendship.style.cssText='padding:18px;border:1px solid #35303d;border-radius:14px;margin:18px 0;color:#b7a8c9';friendship.textContent='FRIENDSHIP · Just getting started';panel.append(friendship);
+ add('💬  New chat',()=>{if(!confirm('Start a new chat with this character?'))return;history[current]=[{from:'bot',text:c.greeting||'Hello!'}];persist();renderMessages();overlay.remove()});
+ add('🎙  Voice · Coming soon',()=>{},'');
+ add('◷  History',()=>{overlay.remove();page('chats');render()});
+ if(owner){
+  add('✎  Edit character',()=>{overlay.remove();$('ownerEdit').click()});
+  add('🗑  Delete character',()=>{overlay.remove();$('ownerEdit').click()},'danger');
+ }
+ overlay.append(panel);overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.remove()});document.body.append(overlay);
+}
+$('chatname').addEventListener('click',openCharacterDetails);
+$('chatavatar').addEventListener('click',openCharacterDetails);
 function openChat(i){
 current=i;
 $('ownerEdit').hidden=!ownerCanEdit(i);
@@ -827,7 +852,7 @@ async function refreshGoogleAccount(){
   const [cfg,me]=await Promise.all([fetch('/api/auth/config',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Config unavailable');return r.json()}),fetch('/api/auth/me',{cache:'no-store',credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('Session unavailable');return r.json()})]);
   googleClientId=cfg.googleClientId||'';signedInUser=me.user||null;
   if(current!==null)$('ownerEdit').hidden=!ownerCanEdit(current);
-  $('accountMenu').querySelector('.account-label').textContent=signedInUser?(signedInUser.isOwner?'Owner · Unlimited Chats':'Unlimited Chats'):'Guest · Unlimited Chats';
+  $('accountMenu').querySelector('.account-label').textContent=signedInUser?(signedInUser.isOwner?'Owner · Unlimited Chats':'Free Plan'):'Guest · Free Plan';
   $('accountDisplayName').textContent=signedInUser?.name||'Bot.Mind';
   $('accountAvatar').textContent=(signedInUser?.name||'B').charAt(0).toUpperCase();
   render();
