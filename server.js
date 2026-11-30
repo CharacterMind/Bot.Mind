@@ -20,7 +20,7 @@ function getSession(req,res){
  if(state.resetAt&&Date.now()>=state.resetAt){state.used=0;state.resetAt=null;}
  return state;
 }
-function usage(state){return {plan:"Free Plan",percentage:Math.min(100,Math.round(state.used/LIMIT*100)),resetAt:state.resetAt,limitReached:state.used>=LIMIT};}
+function usage(state){return {plan:"Unlimited Chats",percentage:0,resetAt:null,limitReached:false,providerLimitsMayApply:true};}
 function estimate(text){return Math.max(1,Math.ceil(Buffer.byteLength(String(text),"utf8")/4));}
 setInterval(()=>{for(const [id,s] of sessions)if(s.resetAt&&Date.now()>s.resetAt+WINDOW)sessions.delete(id);},3600000).unref();
 
@@ -141,7 +141,7 @@ async function streamChat(req,res,data,state){
   try{answer=await getProviderReply(provider,messages);chosen=provider;break}
   catch(e){
    console.warn("[ai-fallback]",id,String(e.message).slice(0,220));
-   providerCooldown.set(id,Date.now()+(/429|quota|rate.limit/i.test(e.message)?60000:15000));
+   providerCooldown.set(id,Date.now()+(/429|quota|rate.limit/i.test(e.message)?60000:provider.type==="cpu"?120000:15000));
   }
  }
  if(!answer)return json(res,503,{error:"All configured AI providers are temporarily unavailable. Please retry."});
