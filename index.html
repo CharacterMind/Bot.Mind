@@ -494,7 +494,7 @@ function startCharacterCall(){
   if(call.recognition){try{call.recognition.stop()}catch{}return}
   const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SpeechRecognition){status.textContent='Speech recognition is unavailable in this browser. Try Chrome on Android.';return}
-  speechSynthesis?.cancel();
+  if('speechSynthesis'in window)speechSynthesis.cancel();
   const recognition=new SpeechRecognition();call.recognition=recognition;
   recognition.lang='en-US';recognition.interimResults=false;recognition.continuous=false;
   status.textContent='Listening…';mic.textContent='■ Stop listening';
