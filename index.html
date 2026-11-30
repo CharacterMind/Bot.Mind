@@ -1,1 +1,185 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>c.ai</title><style>*{box-sizing:border-box}body{margin:0;background:#111;color:#f5f5f5;font:16px system-ui,Arial}.app{max-width:600px;margin:auto;min-height:100dvh;padding:24px 18px 100px}h1{font-size:27px;margin:0 0 24px}.search,input,textarea{background:#292929;border:1px solid #444;border-radius:14px;color:white;padding:14px;width:100%;font:inherit}.muted{color:#aaa}.nav{position:fixed;bottom:0;left:0;width:100%;background:#181818;border-top:1px solid #333;display:flex;justify-content:center;gap:min(15vw,100px);padding:12px}.nav button{background:none;border:0;color:#aaa;display:flex;align-items:center;flex-direction:column;gap:5px;font-size:12px;cursor:pointer}.nav button.active{color:white}.nav svg{width:25px;height:25px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}.card{padding:18px;border-radius:16px;background:#222;margin-top:16px;cursor:pointer}.primary{background:white;color:#111;border:0;border-radius:12px;padding:12px 20px;font-weight:700;cursor:pointer}.field{margin:12px 0}.field label{display:block;margin-bottom:6px}.bubble{padding:12px;border-radius:14px;background:#292929;margin:10px 0;max-width:85%}.mine{background:#424242;margin-left:auto}#messages{min-height:200px}form{display:flex;gap:8px}form input{flex:1}form button{flex-shrink:0}</style></head><body><main class="app"><section id="home"><h1>c.ai</h1><input class="search" placeholder="Search characters" id="search"><div id="characters"></div></section><section id="chats" hidden><h1>Chats</h1><div id="chatlist"></div></section><section id="create" hidden><h1>Create a character</h1><div class="field"><label>Name</label><input id="name" placeholder="Character name"></div><div class="field"><label>Greeting</label><textarea id="greeting" rows="3" placeholder="Hello!"></textarea></div><div class="field"><label>Personality</label><textarea id="personality" rows="4" placeholder="Describe your character"></textarea></div><button class="primary" id="save">Create character</button></section><section id="conversation" hidden><h1 id="chatname"></h1><div id="messages"></div><form id="sendform"><input id="message" placeholder="Message" autocomplete="off"><button class="primary">Send</button></form><p class="muted" style="font-size:12px">Prototype chat: AI replies require a backend.</p></section></main><nav class="nav"><button data-page="home" class="active"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Home</button><button data-page="chats"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5A9 9 0 1 1 21 11.5z"/></svg>Chats</button><button data-page="create"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg>Create</button></nav><script>const $=id=>document.getElementById(id),read=(key,def)=>{try{return JSON.parse(localStorage.getItem(key))||def}catch{return def}},characters=read('cai_characters',[{name:'Sample Character',greeting:'Hello! Welcome to c.ai.',personality:'Friendly'}]);let history=read('cai_history',{}),current=null;function persist(){localStorage.setItem('cai_characters',JSON.stringify(characters));localStorage.setItem('cai_history',JSON.stringify(history))}function page(id){['home','chats','create','conversation'].forEach(x=>$(x).hidden=x!==id);document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id))}document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{page(b.dataset.page);render()});function render(){const q=$('search').value.toLowerCase();$('characters').replaceChildren();characters.forEach((c,i)=>{if(!c.name.toLowerCase().includes(q))return;const e=document.createElement('div');e.className='card';e.textContent=c.name;e.onclick=()=>openChat(i);$('characters').append(e)});$('chatlist').replaceChildren();Object.keys(history).forEach(i=>{let e=document.createElement('div');e.className='card';e.textContent=characters[i]?.name||'Character';e.onclick=()=>openChat(Number(i));$('chatlist').append(e)});if(!$('chatlist').children.length)$('chatlist').textContent='No conversations yet. Open a character from Home.'}function openChat(i){current=i;if(!history[i])history[i]=[{from:'bot',text:characters[i].greeting||'Hello!'}];$('chatname').textContent=characters[i].name;renderMessages();page('conversation');persist()}function renderMessages(){$('messages').replaceChildren();(history[current]||[]).forEach(m=>{let d=document.createElement('div');d.className='bubble '+(m.from==='me'?'mine':'');d.textContent=m.text;$('messages').append(d)})}$('search').oninput=render;$('save').onclick=()=>{const name=$('name').value.trim();if(!name)return alert('Enter a character name');characters.push({name,greeting:$('greeting').value,personality:$('personality').value});persist();$('name').value=$('greeting').value=$('personality').value='';page('home');render()};$('sendform').onsubmit=e=>{e.preventDefault();const text=$('message').value.trim();if(!text)return;history[current].push({from:'me',text});$('message').value='';persist();renderMessages()};render();</script></body></html>
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bot.Mind</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111;color:#f5f5f5;font:16px system-ui,Arial}
+.app{max-width:600px;margin:auto;min-height:100dvh;padding:24px 18px 100px}
+h1{font-size:27px;margin:0 0 24px}
+.search,input,textarea{background:#292929;border:1px solid #444;border-radius:14px;color:white;padding:14px;width:100%;font:inherit}
+.muted{color:#aaa}
+.nav{position:fixed;bottom:0;left:0;width:100%;background:#181818;border-top:1px solid #333;display:flex;justify-content:center;gap:min(15vw,100px);padding:12px}
+.nav button{background:none;border:0;color:#aaa;display:flex;align-items:center;flex-direction:column;gap:5px;font-size:12px;cursor:pointer}
+.nav button.active{color:white}
+.nav svg{width:25px;height:25px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.card{padding:18px;border-radius:16px;background:#222;margin-top:16px;cursor:pointer}
+.primary{background:white;color:#111;border:0;border-radius:12px;padding:12px 20px;font-weight:700;cursor:pointer}
+.field{margin:12px 0}
+.field label{display:block;margin-bottom:6px}
+.bubble{padding:12px;border-radius:14px;background:#292929;margin:10px 0;max-width:85%}
+.mine{background:#424242;margin-left:auto}
+#messages{min-height:200px}
+form{display:flex;gap:8px}
+form input{flex:1}
+form button{flex-shrink:0}
+</style>
+</head>
+<body>
+<main class="app">
+<section id="home">
+<h1>Bot.Mind</h1>
+<input class="search" placeholder="Search characters" id="search">
+<div id="characters"></div>
+</section>
+
+<section id="chats" hidden>
+<h1>Chats</h1>
+<div id="chatlist"></div>
+</section>
+
+<section id="create" hidden>
+<h1>Create a character</h1>
+<div class="field">
+<label>Name</label>
+<input id="name" placeholder="Character name">
+</div>
+<div class="field">
+<label>Greeting</label>
+<textarea id="greeting" rows="3" placeholder="Hello!"></textarea>
+</div>
+<div class="field">
+<label>Personality</label>
+<textarea id="personality" rows="4" placeholder="Describe your character"></textarea>
+</div>
+<button class="primary" id="save">Create character</button>
+</section>
+
+<section id="conversation" hidden>
+<h1 id="chatname"></h1>
+<div id="messages"></div>
+<form id="sendform">
+<input id="message" placeholder="Message" autocomplete="off">
+<button class="primary">Send</button>
+</form>
+<p class="muted" style="font-size:12px">Prototype chat: AI replies require a backend.</p>
+</section>
+</main>
+
+<nav class="nav">
+<button data-page="home" class="active">
+<svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>
+Home
+</button>
+<button data-page="chats">
+<svg viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5A9 9 0 1 1 21 11.5z"/></svg>
+Chats
+</button>
+<button data-page="create">
+<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg>
+Create
+</button>
+</nav>
+
+<script>
+const $=id=>document.getElementById(id),
+read=(key,def)=>{
+try{return JSON.parse(localStorage.getItem(key))||def}
+catch{return def}
+},
+characters=read('cai_characters',[
+{name:'Sample Character',greeting:'Hello! Welcome to Bot.Mind.',personality:'Friendly'}
+]);
+
+let history=read('cai_history',{}),current=null;
+
+function persist(){
+localStorage.setItem('cai_characters',JSON.stringify(characters));
+localStorage.setItem('cai_history',JSON.stringify(history))
+}
+
+function page(id){
+['home','chats','create','conversation'].forEach(x=>$(x).hidden=x!==id);
+document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id))
+}
+
+document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{
+page(b.dataset.page);
+render()
+});
+
+function render(){
+const q=$('search').value.toLowerCase();
+$('characters').replaceChildren();
+characters.forEach((c,i)=>{
+if(!c.name.toLowerCase().includes(q))return;
+const e=document.createElement('div');
+e.className='card';
+e.textContent=c.name;
+e.onclick=()=>openChat(i);
+$('characters').append(e)
+});
+$('chatlist').replaceChildren();
+Object.keys(history).forEach(i=>{
+let e=document.createElement('div');
+e.className='card';
+e.textContent=characters[i]?.name||'Character';
+e.onclick=()=>openChat(Number(i));
+$('chatlist').append(e)
+});
+if(!$('chatlist').children.length)
+$('chatlist').textContent='No conversations yet. Open a character from Home.'
+}
+
+function openChat(i){
+current=i;
+if(!history[i])history[i]=[{from:'bot',text:characters[i].greeting||'Hello!'}];
+$('chatname').textContent=characters[i].name;
+renderMessages();
+page('conversation');
+persist()
+}
+
+function renderMessages(){
+$('messages').replaceChildren();
+(history[current]||[]).forEach(m=>{
+let d=document.createElement('div');
+d.className='bubble '+(m.from==='me'?'mine':'');
+d.textContent=m.text;
+$('messages').append(d)
+})
+}
+
+$('search').oninput=render;
+
+$('save').onclick=()=>{
+const name=$('name').value.trim();
+if(!name)return alert('Enter a character name');
+characters.push({
+name,
+greeting:$('greeting').value,
+personality:$('personality').value
+});
+persist();
+$('name').value=$('greeting').value=$('personality').value='';
+page('home');
+render()
+};
+
+$('sendform').onsubmit=e=>{
+e.preventDefault();
+const text=$('message').value.trim();
+if(!text)return;
+history[current].push({from:'me',text});
+$('message').value='';
+persist();
+renderMessages()
+};
+
+render();
+</script>
+</body>
+</html>
