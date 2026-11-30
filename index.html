@@ -893,13 +893,13 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();$('acc
 let latestUsage=null;
 function displayUsage(u){
  latestUsage=u;
- $('usagePercent').textContent='No app limit';
+ $('usagePercent').textContent=u.limitReached?'Limit reached':(u.plan.startsWith('Owner')?'No app limit':u.percentage+'% used');
  $('usageFill').style.width=u.percentage+'%';
  $('usageTrack').setAttribute('aria-valuenow',u.percentage);
  const color=u.percentage>=90?'#ef4444':u.percentage>=75?'#eab308':u.percentage>=50?'#3b82f6':'#22c55e';
  $('usageFill').style.backgroundColor=color;
  if($('modalUsagePercent')){
- $('modalUsagePercent').textContent='No app limit';
+ $('modalUsagePercent').textContent=u.limitReached?'Limit reached':(u.plan.startsWith('Owner')?'No app limit':u.percentage+'% used');
  $('modalUsageFill').style.width=u.percentage+'%';
  $('modalUsageFill').style.backgroundColor=color;
  $('modalUsageTrack').setAttribute('aria-valuenow',u.percentage);
