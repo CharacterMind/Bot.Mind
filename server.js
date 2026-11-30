@@ -146,7 +146,7 @@ async function streamChat(req,res,data,state){
  }
  if(!answer)return json(res,503,{error:"All configured AI providers are temporarily unavailable. Please retry."});
  res.writeHead(200,{"Content-Type":"text/event-stream; charset=utf-8","Cache-Control":"no-cache, no-transform","Connection":"keep-alive","X-Accel-Buffering":"no"});
- const emit=(kind,payload)=>res.write("event: "+kind+"\\ndata: "+JSON.stringify(payload)+"\\n\\n");
+ const emit=(kind,payload)=>res.write("event: "+kind+"\ndata: "+JSON.stringify(payload)+"\n\n");
  emit("delta",{text:answer});
  emit("done",{tier,reply:answer,completionTokens:null,promptTokens:null,provider:chosen.type});
  res.end();
