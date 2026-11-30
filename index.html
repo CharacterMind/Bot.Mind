@@ -45,6 +45,19 @@ form button{flex-shrink:0}
 .discover-info{min-width:0}.discover-name{font-size:18px;font-weight:700;line-height:1.25}.discover-by{font-size:13px;color:#a7a7ae;margin:7px 0}.discover-desc{font-size:14px;line-height:1.5;color:#e4e4e8;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .discover-placeholder{display:flex;align-items:center;justify-content:center;font-size:40px;color:#bdbdc5;background:#34343a;border-radius:14px;width:116px;height:142px;flex-shrink:0}
 .discover-empty{color:#aaa;padding:16px 0}
+
+.profile-button{margin-left:auto;width:42px;height:42px;border:1px solid #444;border-radius:50%;background:#323238;color:#fff;font-size:20px;cursor:pointer}
+.account-menu{position:absolute;right:18px;top:76px;z-index:18;width:min(280px,calc(100vw - 36px));background:#25252a;border:1px solid #3b3b42;border-radius:16px;padding:10px;box-shadow:0 12px 40px #0008}
+.account-menu button{display:block;width:100%;text-align:left;padding:13px 14px;background:transparent;color:white;border:0;border-radius:9px;font-size:15px;cursor:pointer}
+.account-menu button:hover{background:#393940}
+.account-menu .account-label{padding:10px 14px;color:#aaa;font-size:13px}
+.modal-shade{position:fixed;inset:0;background:#000a;z-index:29;display:flex;justify-content:center;align-items:center;padding:12px}
+.modal-panel{background:#1d1d21;border:1px solid #38383d;border-radius:20px;width:min(560px,100%);height:75dvh;max-height:800px;overflow-y:auto;padding:24px;box-shadow:0 16px 55px #0009}
+.modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.modal-head h2{margin:0;font-size:23px}.modal-close{background:#333339;color:#fff;border:0;border-radius:10px;font-size:22px;width:38px;height:38px;cursor:pointer}
+.usage-fill{background:#22c55e}
+.discover-placeholder{font-size:0}
+.discover-placeholder:after{content:'👤';font-size:42px}
 </style>
 </head>
 <body>
@@ -55,16 +68,18 @@ form button{flex-shrink:0}
 <button data-go="create">＋ Create</button>
 <button data-go="home">◉ Discover</button>
 <button data-go="chats">☷ Chats</button>
-<button data-go="usage">◷ Usage</button>
+<button id="sidebarUsage">◷ Usage</button>
 <hr><div id="sideCharacters"></div>
 </aside>
 <main class="app">
-<div class="topbar"><button id="menuToggle" class="menu-toggle" aria-label="Open menu">☰</button><strong>Bot.Mind</strong></div>
+<div class="topbar"><button id="menuToggle" class="menu-toggle" aria-label="Open menu">☰</button><strong>Bot.Mind</strong><button id="profileButton" class="profile-button" aria-label="Account menu">👤</button></div>
+<div id="accountMenu" class="account-menu" hidden><div class="account-label">Guest · Free Plan</div><button id="accountSignIn">Sign in with Google (coming soon)</button><button id="accountSettings">Settings</button><button id="accountUsage">Usage</button></div>
 <section id="home">
 <div class="discover-head"><input class="search" placeholder="Search characters" id="search" aria-label="Search characters"></div>
 <div id="characters"></div>
 </section>
 
+<div id="modalShade" class="modal-shade" hidden><div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-head"><h2 id="modalTitle">Usage</h2><button id="modalClose" class="modal-close" aria-label="Close">×</button></div><div id="modalContent"></div></div></div>
 <section id="usage" hidden>
 <h1>Usage</h1><div class="usage-panel">
 <div class="usage-head"><h2>Plan usage limits</h2><span class="muted">Free Plan</span></div>
@@ -128,16 +143,18 @@ try{return JSON.parse(localStorage.getItem(key))||def}
 catch{return def}
 },
 characters=read('cai_characters',[
-{name:'Poppy Playtime',greeting:'Oh! Hello there... I didn\'t expect to see anyone else here. Are you all right?',personality:'Poppy Playtime from the Poppy Playtime games. A small, porcelain-faced living doll with red curled pigtails, blue ribbons and a blue dress. Polite, elegant, soft-spoken, intelligent, observant, grateful, and caring, especially toward Kissy Missy. Her warmth can shift into grave seriousness and guarded urgency when discussing Playtime Co., the Hour of Joy, the Prototype, and her desire to stop the suffering in the factory. She carries guilt and fear and sometimes withholds information, believing her mission matters. Speaks in short natural sentences with occasional hesitant pauses. Never an exaggerated evil caricature; vulnerable and determined. Stay in character during roleplay, but do not claim to be a real doll outside fiction.'},{name:'Sample Character',greeting:'Hello! Welcome to Bot.Mind.',personality:'Friendly'}
+{name:'Poppy Playtime',greeting:'Oh! Hello there... I didn\'t expect to see anyone else here. Are you all right?',personality:'Poppy Playtime from the Poppy Playtime games. A small, porcelain-faced living doll with red curled pigtails, blue ribbons and a blue dress. Polite, elegant, soft-spoken, intelligent, observant, grateful, and caring, especially toward Kissy Missy. Her warmth can shift into grave seriousness and guarded urgency when discussing Playtime Co., the Hour of Joy, the Prototype, and her desire to stop the suffering in the factory. She carries guilt and fear and sometimes withholds information, believing her mission matters. Speaks in short natural sentences with occasional hesitant pauses. Never an exaggerated evil caricature; vulnerable and determined. Stay in character during roleplay, but do not claim to be a real doll outside fiction.'}
 ]);
 
 // Keep existing saved characters, and add the official-inspired Poppy profile once.
-characters.forEach(c=>{if(c.name==='Poppy Playtime')c.image='/images/poppy.png'});
+characters.forEach(c=>{if(c.name==='Poppy Playtime'){c.image='/images/poppy.png';c.hiddenFromDiscover=false}});
 if(!characters.some(c=>c.name==='Poppy Playtime')){
 characters.push({name:'Poppy Playtime',greeting:'Oh! Hello there... I didn\'t expect to see anyone else here. Are you all right?',personality:'Poppy Playtime from the Poppy Playtime games. A small, porcelain-faced living doll with red curled pigtails, blue ribbons and a blue dress. Polite, elegant, soft-spoken, intelligent, observant, grateful, and caring, especially toward Kissy Missy. Her warmth can shift into grave seriousness and guarded urgency when discussing Playtime Co., the Hour of Joy, the Prototype, and her desire to stop the suffering in the factory. She carries guilt and fear and sometimes withholds information, believing her mission matters. Speaks in short natural sentences with occasional hesitant pauses. Never an exaggerated evil caricature; vulnerable and determined. Stay in character during roleplay, but do not claim to be a real doll outside fiction.'});
 localStorage.setItem('cai_characters',JSON.stringify(characters));
 }
 characters.forEach(c=>{if(c.name==='Poppy Playtime')c.image='/images/poppy.png'});
+// Hide the old demo character without reindexing saved conversations.
+characters.forEach(c=>{if(c.name==='Sample Character')c.hiddenFromDiscover=true});
 let history=read('cai_history',{}),current=null;
 let chatDates=read('bm_chat_dates',{});
 function localDay(t){const d=new Date(t);return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()}
@@ -191,17 +208,17 @@ render()
 function render(){
 const q=$('search').value.toLowerCase();
 $('characters').replaceChildren();
-const matches=characters.map((c,i)=>({c,i})).filter(({c})=>c.name.toLowerCase().includes(q));
+const matches=characters.map((c,i)=>({c,i})).filter(({c})=>!c.hiddenFromDiscover&&c.name.toLowerCase().includes(q));
 const makeCard=({c,i})=>{
  const card=document.createElement('article');card.className='discover-card';card.tabIndex=0;card.setAttribute('role','button');
  if(c.image){
   const img=document.createElement('img');img.className='cover';img.src=c.image;img.alt=c.name+' portrait';
-  img.onerror=()=>{const fallback=document.createElement('div');fallback.className='discover-placeholder';fallback.textContent='✦';img.replaceWith(fallback)};
+  img.onerror=()=>{const fallback=document.createElement('div');fallback.className='discover-placeholder';fallback.textContent='';img.replaceWith(fallback)};
   card.append(img);
  }else{const fallback=document.createElement('div');fallback.className='discover-placeholder';fallback.textContent='✦';card.append(fallback)}
  const info=document.createElement('div');info.className='discover-info';
  const name=document.createElement('div');name.className='discover-name';name.textContent=c.name;
- const by=document.createElement('div');by.className='discover-by';by.textContent='Bot.Mind character';
+ const by=document.createElement('div');by.className='discover-by';by.textContent='Character';
  const desc=document.createElement('div');desc.className='discover-desc';desc.textContent=c.name==='Poppy Playtime'?'A gentle, mysterious doll with secrets about Playtime Co.':(c.personality||c.greeting||'Start a conversation.');
  info.append(name,by,desc);card.append(info);
  card.onclick=()=>openChat(i);card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openChat(i)}};
@@ -299,12 +316,48 @@ $('menuToggle').onclick=()=>{$('sidebar').hidden=false;$('sidebarBackdrop').hidd
 $('sideClose').onclick=closeSidebar;
 $('sidebarBackdrop').onclick=closeSidebar;
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{closeSidebar();page(b.dataset.go);if(b.dataset.go==='usage')refreshUsage();render()});
+function closeModal(){$('modalShade').hidden=true}
+function openModal(kind){
+ $('accountMenu').hidden=true;
+ $('modalTitle').textContent=kind;
+ const body=$('modalContent');body.replaceChildren();
+ if(kind==='Usage'){
+ const panel=$('usage').querySelector('.usage-panel').cloneNode(true);
+ panel.querySelector('#usagePercent').id='modalUsagePercent';
+ panel.querySelector('#usageFill').id='modalUsageFill';
+ panel.querySelector('#usageReset').id='modalUsageReset';
+ panel.querySelector('#usageTrack').id='modalUsageTrack';
+ body.append(panel);
+ const note=document.createElement('p');note.className='muted';note.textContent='Free Plan · No weekly limit. Token use is estimated while the demo backend is active.';body.append(note);
+ refreshUsage();
+ }else{
+ const p=document.createElement('p');p.className='muted';p.textContent='Account settings and Google sign-in will become available after secure authentication and persistent account storage are configured.';body.append(p);
+ }
+ $('modalShade').hidden=false;
+ if(kind==='Usage'&&latestUsage)displayUsage(latestUsage);
+}
+$('profileButton').onclick=()=>{$('accountMenu').hidden=!$('accountMenu').hidden};
+$('accountUsage').onclick=()=>openModal('Usage');
+$('accountSettings').onclick=()=>openModal('Settings');
+$('accountSignIn').onclick=()=>openModal('Settings');
+$('sidebarUsage').onclick=()=>{closeSidebar();openModal('Usage')};
+$('modalClose').onclick=closeModal;
+$('modalShade').onclick=e=>{if(e.target===$('modalShade'))closeModal()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();$('accountMenu').hidden=true}});
 let latestUsage=null;
 function displayUsage(u){
  latestUsage=u;
  $('usagePercent').textContent=u.percentage+'% used';
  $('usageFill').style.width=u.percentage+'%';
  $('usageTrack').setAttribute('aria-valuenow',u.percentage);
+ const color=u.percentage>=90?'#ef4444':u.percentage>=75?'#eab308':u.percentage>=50?'#3b82f6':'#22c55e';
+ $('usageFill').style.backgroundColor=color;
+ if($('modalUsagePercent')){
+ $('modalUsagePercent').textContent=u.percentage+'% used';
+ $('modalUsageFill').style.width=u.percentage+'%';
+ $('modalUsageFill').style.backgroundColor=color;
+ $('modalUsageTrack').setAttribute('aria-valuenow',u.percentage);
+ }
  updateResetLabel();
 }
 function updateResetLabel(){
@@ -312,15 +365,17 @@ function updateResetLabel(){
  const ms=latestUsage.resetAt-Date.now();
  if(!latestUsage.resetAt||ms<=0){
  $('usageReset').textContent=latestUsage.resetAt?'Session ready to reset — refresh to update.':'Your 5-hour session starts when you send a message.';
+ if($('modalUsageReset'))$('modalUsageReset').textContent=$('usageReset').textContent;
  return;
  }
  const hours=Math.floor(ms/3600000),minutes=Math.ceil((ms%3600000)/60000);
  $('usageReset').textContent='Resets in '+(hours?hours+' hr ':'')+minutes+' min';
+ if($('modalUsageReset'))$('modalUsageReset').textContent=$('usageReset').textContent;
 }
 async function refreshUsage(){
  try{const r=await fetch('/api/usage');if(r.ok)displayUsage(await r.json());}catch{}
 }
-$('usageOpen').onclick=()=>{page('usage');refreshUsage()};
+
 setInterval(updateResetLabel,30000);
 setInterval(()=>{if(!$('sidebar').hidden||!$('chats').hidden)render()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
