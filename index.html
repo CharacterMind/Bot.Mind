@@ -466,7 +466,7 @@ function makeBotMessage(m,isPoppy){
    if(isPoppy)appendPoppyText(bubble,words[j]);
    else bubble.append(document.createTextNode(words[j]));
   }
-  count.textContent=Number.isFinite(m.tokens)?m.tokens+' output tokens · tokenizer':(m.text?'':'Generating…');
+  count.textContent=Number.isFinite(m.tokens)?m.tokens+' output tokens · tokenizer':'';
  }
  fill(words.length);
  return {wrapper,fill,words};
@@ -515,7 +515,7 @@ render()
 async function revealGeneratedReply(view,text,characterIndex,tier,effort,totalTokens){
  const bubble=view.wrapper.querySelector('.bubble');
  const status=view.wrapper.querySelector('.token-count');
- const words=text.match(/\\S+\\s*/g)||[];
+ const words=text.match(/\S+\s*/g)||[];
  const effortSpeed={low:125,medium:103,high:87,extra:74,max:65};
  const wordDelay=(effortSpeed[effort]||103)+(tier==='opas'?22:0);
  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -530,7 +530,7 @@ async function revealGeneratedReply(view,text,characterIndex,tier,effort,totalTo
   else bubble.append(document.createTextNode(words[i]));
   bubble.append(cursor);
   shown=i+1;
-  if(Number.isFinite(totalTokens)){
+  if(Number.isFinite(totalTokens)&&total>0){
    const ticks=Math.min(totalTokens,Math.floor(shown/total*totalTokens));
    status.textContent=ticks+' / '+totalTokens+' output tokens · reveal';
   }else status.textContent='Displaying reply…';
