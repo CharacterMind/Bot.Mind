@@ -54,3 +54,9 @@ This implementation has not been verified by an end-to-end browser generation te
 These are **tiny demonstration datasets**, not enough to create Claude-level capabilities. They are not Claude outputs and do not reproduce proprietary weights. The browser still uses unmodified Qwen ONNX weights until trained adapters are actually produced, merged, exported, and tested. Training may require temporary free GPU/CPU resources; phone-only inference does not mean phone-only fine-tuning is practical.
 
 The Colab script's `--tier` option selects the base model and instructions. When running in a notebook, set the default tier in the script to `opes` for the larger model and upload the corresponding dataset. Verify dataset quality and evaluate with unseen examples before calling a model trained or production-ready.
+
+## Google sign-in setup (not yet activated)
+
+The website now includes a Google Identity Services sign-in button, a server endpoint that verifies Google's ID token, and HttpOnly session cookies. To activate, create a **Web application OAuth client** in Google Cloud, add the exact deployed site origin to Authorized JavaScript origins, and configure the Render environment variable `GOOGLE_CLIENT_ID` with the resulting public client ID. Do not put a Google client secret in the frontend.
+
+**Current limitations:** Accounts and login sessions are held in server memory only; restarting Render logs everyone out. Saved characters and conversations remain browser-local, not synchronized to a Google account. This is an authentication prototype, not a finished persistent account system. Test Google sign-in on the actual domain before describing it as operational.
