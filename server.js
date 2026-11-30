@@ -20,7 +20,7 @@ function getSession(req,res){
  if(state.resetAt&&Date.now()>=state.resetAt){state.used=0;state.resetAt=null;}
  return state;
 }
-function usage(state){return {plan:"Unlimited Chats",percentage:0,resetAt:null,limitReached:false,providerLimitsMayApply:true};}
+function usage(state,isOwner=false){return isOwner?{plan:"Owner · Unlimited Chats",percentage:0,resetAt:null,limitReached:false,providerLimitsMayApply:true}:{plan:"Free Plan",percentage:Math.min(100,Math.round(state.used/LIMIT*100)),resetAt:state.resetAt,limitReached:state.used>=LIMIT,providerLimitsMayApply:true};}
 function estimate(text){return Math.max(1,Math.ceil(Buffer.byteLength(String(text),"utf8")/4));}
 setInterval(()=>{for(const [id,s] of sessions)if(s.resetAt&&Date.now()>s.resetAt+WINDOW)sessions.delete(id);},3600000).unref();
 
@@ -153,6 +153,8 @@ async function getProviderReply(provider,messages){
  return answer.trim();
 }
 async function streamChat(req,res,data,state){
+ const owner=accountFor(req)?.isOwner===true;
+ if(!owner&&state.used>=LIMIT)return json(res,429,{error:"Free Plan session limit reached. Please wait for reset.",usage:usage(state,false)});
  const character=data.character&&typeof data.character==="object"?data.character:{};
  const past=Array.isArray(data.history)?data.history.slice(-20):[];
  const messages=[{role:"system",content:persona(character)},...past.filter(x=>x&&(x.from==="me"||x.from==="bot")&&typeof x.text==="string").map(x=>({role:x.from==="me"?"user":"assistant",content:x.text.slice(0,3000)}))];
@@ -174,7 +176,8 @@ async function streamChat(req,res,data,state){
  res.writeHead(200,{"Content-Type":"text/event-stream; charset=utf-8","Cache-Control":"no-cache, no-transform","Connection":"keep-alive","X-Accel-Buffering":"no"});
  const emit=(kind,payload)=>res.write("event: "+kind+"\ndata: "+JSON.stringify(payload)+"\n\n");
  emit("delta",{text:answer});
- emit("done",{tier,reply:answer,completionTokens:null,promptTokens:null,provider:chosen.type});
+ if(!owner){if(!state.resetAt)state.resetAt=Date.now()+WINDOW;state.used=Math.min(LIMIT,state.used+estimate(data.message)+estimate(answer));}
+ emit("done",{tier,reply:answer,completionTokens:null,promptTokens:null,provider:chosen.type,usage:usage(state,owner)});
  res.end();
 }
 
@@ -207,7 +210,7 @@ const server = http.createServer((req, res) => {
    res.setHeader("Set-Cookie","bm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"+(req.headers["x-forwarded-proto"]==="https"?"; Secure":""));
    return json(res,200,{user:null});
   }
-  if (req.method === "GET" && pathname === "/api/usage") return json(res,200,usage(getSession(req,res)));
+  if (req.method === "GET" && pathname === "/api/usage") return json(res,200,usage(getSession(req,res),accountFor(req)?.isOwner===true));
   if (req.method === "GET" && pathname === "/api/health") return json(res, 200, {ok:true, app:"Bot.Mind", engine:"provider-fallback",configuredProviders:["gemini","groq","ollama","cpu"].filter(x=>x==="gemini"?!!process.env.GEMINI_API_KEY:x==="groq"?!!process.env.GROQ_API_KEY:x==="ollama"?!!process.env.OLLAMA_BASE_URL:!!AI_BASE_URL),tiers:["opas","opes"]});
   if (req.method === "POST" && pathname === "/api/chat-stream") {
    if(!(req.headers["content-type"]||"").startsWith("application/json"))return json(res,415,{error:"Send JSON"});
