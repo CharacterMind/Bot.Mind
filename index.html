@@ -226,7 +226,7 @@ function saveDates(){localStorage.setItem('bm_chat_dates',JSON.stringify(chatDat
 const FAV_KEY='bm_favorites_v1';
 function getFavorites(){try{const value=JSON.parse(localStorage.getItem(FAV_KEY)||'[]');return Array.isArray(value)?value:[]}catch{return []}}
 function isFavorite(i){return getFavorites().includes(Number(i))}
-function setFavorite(i,enabled){const favorites=getFavorites().filter(x=>x!==Number(i));if(enabled)favorites.push(Number(i));localStorage.setItem(FAV_KEY,JSON.stringify(favorites));renderRecent($('sideRecent'),true);renderRecent($('chatlist'),false)}
+function setFavorite(i,enabled){const favorites=getFavorites().filter(x=>x!==Number(i));if(enabled)favorites.push(Number(i));localStorage.setItem(FAV_KEY,JSON.stringify(favorites));renderRecent($('sideCharacters'),true);renderRecent($('chatlist'),false)}
 function closeSideContext(){document.getElementById('sideContext')?.remove()}
 function showSideContext(row,i){
  closeSideContext();
