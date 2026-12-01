@@ -528,8 +528,10 @@ async function startCharacterCall(){
  const transcript=document.createElement('p');transcript.style.cssText='max-width:340px;text-align:center;color:#c9bed7;min-height:60px';transcript.textContent='Poppy will respond using the current Bot.Mind AI.';
  if(c.image){const img=document.createElement('img');img.src=c.image;img.alt='';img.style.cssText='width:130px;height:130px;object-fit:cover;border-radius:50%;border:3px solid #9d6fe3';overlay.append(img)}
  const mic=document.createElement('button');mic.textContent='🎙 Talk';mic.className='bm-call-mic';
+ const typed=document.createElement('input');typed.type='text';typed.placeholder='Type here if microphone fails';typed.setAttribute('aria-label','Message during call');typed.style.cssText='width:min(340px,90vw);box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #715a88;background:#231d2b;color:white;font-size:16px';
+ const sendTyped=document.createElement('button');sendTyped.type='button';sendTyped.textContent='Send typed message';sendTyped.style.cssText='background:#59417f';
  const end=document.createElement('button');end.textContent='☎ End call';end.className='bm-call-end';
- overlay.append(title,subtitle,status,transcript,mic,end);document.body.append(overlay);
+ overlay.append(title,subtitle,status,transcript,mic,typed,sendTyped,end);document.body.append(overlay);
  const meter=document.createElement('div');meter.id='bmCallMeter';meter.innerHTML='<strong></strong><div class="bm-call-track"><div class="bm-call-fill"></div></div><small></small>';overlay.insertBefore(meter,mic);
  const call={overlay,recognition:null,started:true};activeCall=call;
  updateCallMeter(allowance);
@@ -546,6 +548,23 @@ async function startCharacterCall(){
   utterance.onerror=()=>{if(activeCall===call)status.textContent='Audio unavailable; tap to try again'};
   speechSynthesis.speak(utterance);
  };
+ const sendCallMessage=heard=>{
+  if(!heard||activeCall!==call||current!==idx)return;
+  transcript.textContent='You: '+heard;status.textContent='Waiting for '+c.name+'…';
+  const before=(history[idx]||[]).length;
+  $('message').value=heard;$('sendform').requestSubmit();
+  let attempts=0;
+  const check=setInterval(()=>{
+   if(activeCall!==call){clearInterval(check);return}
+   const newer=(history[idx]||[]).slice(before);
+   const reply=newer.findLast(m=>m.from==='bot');
+   if(reply){clearInterval(check);transcript.textContent=c.name+': '+reply.text;speak(reply.text)}
+   else if(newer.some(m=>m.from==='system'&&m.retry)){clearInterval(check);status.textContent='AI unavailable. Try again.'}
+   else if(++attempts>90){clearInterval(check);status.textContent='Response timed out. Try again.'}
+  },1000);
+ };
+ sendTyped.onclick=()=>{const msg=typed.value.trim();if(!msg)return;typed.value='';sendCallMessage(msg)};
+ typed.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();sendTyped.click()}};
  mic.onclick=()=>{
   if(activeCall!==call)return;
   if(call.recognition){try{call.recognition.stop()}catch{}return}
@@ -554,27 +573,14 @@ async function startCharacterCall(){
   if('speechSynthesis'in window)speechSynthesis.cancel();
   const recognition=new SpeechRecognition();call.recognition=recognition;
   recognition.lang='en-US';recognition.interimResults=false;recognition.continuous=false;
-  status.textContent='Listening…';mic.textContent='■ Stop listening';
+  call.micError=false;status.textContent='Listening…';mic.textContent='■ Stop listening';
   recognition.onresult=e=>{
    const heard=Array.from(e.results).map(r=>r[0]?.transcript||'').join(' ').trim();
    if(!heard||activeCall!==call||current!==idx)return;
-   transcript.textContent='You: '+heard;
-   status.textContent='Waiting for '+c.name+'…';
-   const before=(history[idx]||[]).length;
-   $('message').value=heard;
-   $('sendform').requestSubmit();
-   let attempts=0;
-   const check=setInterval(()=>{
-    if(activeCall!==call){clearInterval(check);return}
-    const newer=(history[idx]||[]).slice(before);
-    const reply=newer.findLast(m=>m.from==='bot');
-    if(reply){clearInterval(check);transcript.textContent=c.name+': '+reply.text;speak(reply.text)}
-    else if(newer.some(m=>m.from==='system'&&m.retry)){clearInterval(check);status.textContent='AI unavailable. Try talking again.'}
-    else if(++attempts>90){clearInterval(check);status.textContent='Response timed out. Try again.'}
-   },1000);
+   sendCallMessage(heard);
   };
-  recognition.onerror=e=>{if(activeCall===call)status.textContent='Microphone: '+e.error};
-  recognition.onend=()=>{call.recognition=null;mic.textContent='🎙 Talk';if(activeCall===call&&status.textContent==='Listening…')status.textContent='Tap the microphone to try again'};
+  recognition.onerror=e=>{if(activeCall===call){call.micError=true;status.textContent='Microphone error: '+e.error+'. Check Chrome site microphone permission, or type below.'}};
+  recognition.onend=()=>{call.recognition=null;mic.textContent='🎙 Talk';if(activeCall===call&&status.textContent==='Listening…')status.textContent='No speech detected. Check microphone permission or type below.'};
   try{recognition.start()}catch{call.recognition=null;status.textContent='Could not start microphone'}
  };
  end.onclick=endCharacterCall;
