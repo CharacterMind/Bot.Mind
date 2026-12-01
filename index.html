@@ -187,7 +187,17 @@ body.in-chat.bm-keyboard .nav{display:none}
 body.in-chat.bm-keyboard #conversation #messages{min-height:48px}
 body.in-chat.bm-keyboard #conversation #sendform{margin-top:4px}
 </style>
-<style>.bm-call-overlay{position:fixed;inset:0;height:100dvh;overflow:hidden;animation:none;background:radial-gradient(ellipse at 50% 100%,#235782,#192d40 45%,#17232c 85%)}.bm-call-overlay[data-speaking=true]{background:radial-gradient(ellipse at 50% 70%,#387bb5,#203c55 45%,#17232c 85%)}.bm-call-overlay[data-speaking=true] .bm-call-avatar{box-shadow:0 0 55px #65b5ff88}.bm-call-overlay .bm-call-main{min-height:0;flex:1}.bm-call-overlay .bm-call-controls{flex-shrink:0;margin-bottom:20px}.bm-call-overlay .bm-call-extras{flex-shrink:0}.bm-call-overlay .bm-call-brand{margin-bottom:28px}@media(max-height:500px){.bm-call-overlay .bm-call-avatar{width:80px!important;height:80px!important;margin-bottom:8px}.bm-call-overlay .bm-call-brand{margin-bottom:8px}.bm-call-overlay .bm-call-control button{width:48px;height:48px}}</style></head>
+<style>.bm-call-overlay{position:fixed;inset:0;height:100dvh;overflow:hidden;animation:none;background:radial-gradient(ellipse at 50% 100%,#235782,#192d40 45%,#17232c 85%)}.bm-call-overlay[data-speaking=true]{background:radial-gradient(ellipse at 50% 70%,#387bb5,#203c55 45%,#17232c 85%)}.bm-call-overlay[data-speaking=true] .bm-call-avatar{box-shadow:0 0 55px #65b5ff88}.bm-call-overlay .bm-call-main{min-height:0;flex:1}.bm-call-overlay .bm-call-controls{flex-shrink:0;margin-bottom:20px}.bm-call-overlay .bm-call-extras{flex-shrink:0}.bm-call-overlay .bm-call-brand{margin-bottom:28px}@media(max-height:500px){.bm-call-overlay .bm-call-avatar{width:80px!important;height:80px!important;margin-bottom:8px}.bm-call-overlay .bm-call-brand{margin-bottom:8px}.bm-call-overlay .bm-call-control button{width:48px;height:48px}}</style><style>
+body.in-chat .app{box-sizing:border-box!important;top:var(--bm-viewport-top,0px)!important;bottom:auto!important;display:flex!important;flex-direction:column!important}
+body.in-chat #conversation:not([hidden]){display:flex!important;flex-direction:column!important;height:auto!important;max-height:none!important;flex:1 1 0!important}
+body.in-chat #messages{height:auto!important;max-height:none!important;flex:1 1 0!important}
+body.in-chat.bm-keyboard .app{padding:4px 10px 4px!important}
+body.in-chat.bm-keyboard .app>header{display:none!important}
+body.in-chat.bm-keyboard #conversation #messages{min-height:0!important}
+body.in-chat.bm-keyboard #sendform{margin:4px 0!important}
+body.in-chat.bm-keyboard #chatControls{margin:0!important;padding:2px 0!important}
+</style>
+</head>
 <body>
 <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
 <aside id="sidebar" class="sidebar" hidden aria-label="Navigation">
@@ -1188,7 +1198,7 @@ refreshUsage();
 render();
 </script>
 <script>
-(()=>{const viewport=window.visualViewport;const resize=()=>{const h=viewport?.height||window.innerHeight;document.documentElement.style.setProperty('--bm-viewport-height',h+'px');document.body.classList.toggle('bm-keyboard',window.innerHeight-h>120);};resize();window.addEventListener('resize',resize);viewport?.addEventListener('resize',resize);})();
+(()=>{const viewport=window.visualViewport;const resize=()=>{const h=viewport?.height||window.innerHeight;document.documentElement.style.setProperty('--bm-viewport-height',h+'px');document.documentElement.style.setProperty('--bm-viewport-top',(viewport?.offsetTop||0)+'px');document.body.classList.toggle('bm-keyboard',window.innerHeight-h>100);};resize();window.addEventListener('resize',resize);viewport?.addEventListener('resize',resize);})();
 </script>
 <script>
 (()=>{const open=()=>{const f=document.createElement('input');f.type='file';f.accept='.wav,audio/wav';f.onchange=async()=>{const file=f.files[0];if(!file)return;try{const db=await new Promise((ok,no)=>{const q=indexedDB.open('bmVoice',1);q.onupgradeneeded=()=>q.result.createObjectStore('files');q.onsuccess=()=>ok(q.result);q.onerror=no});await new Promise((ok,no)=>{const t=db.transaction('files','readwrite');t.objectStore('files').put(file,'reference');t.oncomplete=ok;t.onerror=no});db.close();await window.bmRestoreVoice();alert('Character voice reference restored.')}catch(e){alert(e.message||'Voice upload failed')}};f.click()};window.bmRestoreVoice=async()=>{const db=await new Promise((ok,no)=>{const q=indexedDB.open('bmVoice',1);q.onupgradeneeded=()=>q.result.createObjectStore('files');q.onsuccess=()=>ok(q.result);q.onerror=no});const file=await new Promise((ok,no)=>{const q=db.transaction('files').objectStore('files').get('reference');q.onsuccess=()=>ok(q.result);q.onerror=no});db.close();if(!file)throw Error('Voice recording needs restoring');const r=await fetch('/api/voice-reference',{method:'POST',headers:{'Content-Type':'audio/wav'},body:file});if(!r.ok)throw Error((await r.json()).error||'Voice upload failed')};window.bmUploadVoice=open;if(new URLSearchParams(location.search).has('restoreVoice')){const b=document.createElement('button');b.textContent='Restore character voice';b.style.cssText='position:fixed;bottom:90px;left:50%;transform:translateX(-50%);z-index:9999;padding:14px;background:#345b83;color:white;border-radius:16px';b.onclick=open;document.body.append(b)}})();
