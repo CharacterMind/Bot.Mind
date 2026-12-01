@@ -194,7 +194,7 @@ async function streamChat(req,res,data,state){
  res.end();
 }
 
-const NANO_URL=(process.env.NANO_TTS_URL||"https://botmind-chatterbox-nano.onrender.com").replace(/\\/$/,"");
+const NANO_URL=(process.env.NANO_TTS_URL||"https://botmind-chatterbox-nano.onrender.com").replace(/\/$/,"");
 const NANO_KEY=process.env.NANO_API_KEY||"";
 function readAudio(req,res,limit=15*1024*1024){return new Promise((resolve,reject)=>{const parts=[];let size=0;req.on("data",chunk=>{size+=chunk.length;if(size>limit){reject(Error("Audio too large"));req.destroy();return}parts.push(chunk)});req.on("end",()=>resolve(Buffer.concat(parts)));req.on("error",reject)})}
 async function voiceProxy(req,res,pathname){
