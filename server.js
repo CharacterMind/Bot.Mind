@@ -196,6 +196,8 @@ async function streamChat(req,res,data,state){
 
 const NANO_URL=(process.env.NANO_TTS_URL||"https://botmind-chatterbox-nano.onrender.com").replace(/\/$/,"");
 const NANO_KEY=process.env.NANO_API_KEY||"";
+const HF_VOICE_TOKEN=process.env.HF_VOICE_TOKEN||"";
+function voiceHeaders(){const headers={"x-api-key":NANO_KEY};if(HF_VOICE_TOKEN&&new URL(NANO_URL).hostname.endsWith(".hf.space"))headers.Authorization="Bearer "+HF_VOICE_TOKEN;return headers;}
 function readAudio(req,res,limit=15*1024*1024){return new Promise((resolve,reject)=>{const parts=[];let size=0;req.on("data",chunk=>{size+=chunk.length;if(size>limit){reject(Error("Audio too large"));req.destroy();return}parts.push(chunk)});req.on("end",()=>resolve(Buffer.concat(parts)));req.on("error",reject)})}
 async function voiceProxy(req,res,pathname){
  if(!NANO_KEY)return json(res,503,{error:"Voice service credentials not configured"});
@@ -207,23 +209,23 @@ async function voiceProxy(req,res,pathname){
    const bytes=await readAudio(req,res);
    if(!bytes.length)return json(res,400,{error:"Empty audio file"});
    const form=new FormData();form.append("file",new Blob([bytes],{type:"audio/wav"}),"reference.wav");
-   upstream=await fetch(NANO_URL+"/reference",{method:"POST",headers:{"x-api-key":NANO_KEY},body:form,signal:AbortSignal.timeout(45000)});
+   upstream=await fetch(NANO_URL+"/reference",{method:"POST",headers:voiceHeaders(),body:form,signal:AbortSignal.timeout(45000)});
   }else{
    const bytes=await readAudio(req,res,4096);let data;try{data=JSON.parse(bytes.toString("utf8"))}catch{return json(res,400,{error:"Invalid JSON"})}
    const text=typeof data.text==="string"?data.text.trim():"";if(!text||text.length>700)return json(res,400,{error:"Voice text must be 1-700 characters"});
    const form=new FormData();form.append("text",text);
-   upstream=await fetch(NANO_URL+"/synthesize",{method:"POST",headers:{"x-api-key":NANO_KEY},body:form,signal:AbortSignal.timeout(120000)});
+   upstream=await fetch(NANO_URL+"/synthesize",{method:"POST",headers:voiceHeaders(),body:form,signal:AbortSignal.timeout(120000)});
   }
   if(!upstream.ok){let detail="Voice service unavailable";try{const e=await upstream.json();detail=String(e.detail||detail).slice(0,200)}catch{}return json(res,upstream.status===409?409:502,{error:detail})}
   if(pathname==="/api/voice-reference")return json(res,200,await upstream.json());
-  const wav=Buffer.from(await upstream.arrayBuffer());res.writeHead(200,{"Content-Type":"audio/wav","Cache-Control":"no-store","Content-Length":wav.length});res.end(wav);
+  const wav=Buffer.from(await upstream.arrayBuffer());if(wav.length<44||wav.toString("ascii",0,4)!=="RIFF"||wav.toString("ascii",8,12)!=="WAVE")return json(res,502,{error:"Voice backend did not return WAV audio"});res.writeHead(200,{"Content-Type":"audio/wav","Cache-Control":"no-store","Content-Length":wav.length});res.end(wav);
  }catch(e){console.warn("[voice]",String(e.message).slice(0,200));if(!res.headersSent)json(res,502,{error:"Voice service could not complete request"})}
 }
 
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, "http://localhost").pathname;
   if(req.method==="POST"&&(pathname==="/api/voice"||pathname==="/api/voice-reference")){voiceProxy(req,res,pathname);return;}
-  if(req.method==="GET"&&pathname==="/api/voice-status"){fetch(NANO_URL+"/health",{signal:AbortSignal.timeout(10000)}).then(r=>r.json()).then(x=>json(res,200,{...x,configured:!!NANO_KEY})).catch(()=>json(res,503,{running:false,configured:!!NANO_KEY}));return;}
+  if(req.method==="GET"&&pathname==="/api/voice-status"){fetch(NANO_URL+"/health",{headers:voiceHeaders(),signal:AbortSignal.timeout(10000)}).then(r=>r.json()).then(x=>json(res,200,{...x,configured:!!NANO_KEY})).catch(()=>json(res,503,{running:false,configured:!!NANO_KEY}));return;}
   if(req.method==="GET"&&pathname==="/api/auth/config")return json(res,200,{googleClientId:GOOGLE_CLIENT_ID,enabled:!!GOOGLE_CLIENT_ID});
   if(req.method==="GET"&&pathname==="/api/auth/me"){const user=accountFor(req);return json(res,200,{user:user||null})}
   if(req.method==="POST"&&pathname==="/api/auth/google"){
