@@ -205,9 +205,9 @@ body.in-chat .nav{z-index:5}
 <button id="accountProfile">♙ &nbsp; Public Profile</button>
 <button id="accountSettings">⚙ &nbsp; Settings</button>
 <button id="accountUsage">▥ &nbsp; Usage</button>
-<button disabled title="Coming soon">ⓒ &nbsp; Coins <small>Coming soon</small></button>
-<button disabled title="Coming soon">🏆 &nbsp; Compete <small>Coming soon</small></button>
-<button disabled title="Coming soon">? &nbsp; Quiz <small>Coming soon</small></button>
+
+
+
 <button id="accountSafety">♥ &nbsp; Safety</button>
 <div class="account-divider"></div>
 <button id="accountContact">✉ &nbsp; Contact Us</button>
@@ -682,7 +682,6 @@ function openCharacterDetails(){
  if(c.image){const img=document.createElement('img');img.src=c.image;img.alt='';img.style.cssText='width:90px;height:90px;object-fit:cover;border-radius:16px';head.append(img)}
  const title=document.createElement('div');const h=document.createElement('h2');h.textContent=c.name;h.style.margin='0';title.append(h);
  const sub=document.createElement('p');sub.textContent=c.tagline||c.description||'Character on Bot.Mind';sub.style.cssText='color:#999;font-size:13px';title.append(sub);head.append(title);panel.append(head);
- const friendship=document.createElement('div');friendship.style.cssText='padding:18px;border:1px solid #35303d;border-radius:14px;margin:18px 0;color:#b7a8c9';friendship.textContent='FRIENDSHIP · Coming soon';panel.append(friendship);
  add('💬  New chat',()=>{if(!confirm('Start a new chat with this character?'))return;history[current]=[{from:'bot',text:c.greeting||'Hello!'}];persist();renderMessages();overlay.remove()});
  add('📞  Call character',()=>{closeDetails();startCharacterCall()});
  add('◷  History',()=>{overlay.remove();page('chats');render()});
