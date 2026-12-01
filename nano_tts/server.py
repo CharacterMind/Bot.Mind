@@ -18,6 +18,9 @@ app = FastAPI(title="Bot.Mind Chatterbox Nano")
 model = None
 lock = threading.Lock()
 reference_path = Path(os.environ.get("NANO_REFERENCE_WAV", "/tmp/poppy_reference.wav"))
+bundled_reference = Path(__file__).resolve().parent / "poppy_reference.wav"
+if not reference_path.is_file() and bundled_reference.is_file():
+    reference_path = bundled_reference
 api_key = os.environ.get("NANO_API_KEY", "")
 
 def authorize(key: str | None):
