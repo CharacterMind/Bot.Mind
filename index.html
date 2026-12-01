@@ -523,33 +523,69 @@ async function startCharacterCall(){
  const idx=current,c=characters[idx];
  const overlay=document.createElement('div');overlay.className='bm-call-overlay';
  const title=document.createElement('h2');title.textContent=c.name;
- const subtitle=document.createElement('p');subtitle.textContent='Voice call · Browser voice (not official game audio)';
- const status=document.createElement('p');status.textContent='Tap the microphone to talk';
- const transcript=document.createElement('p');transcript.style.cssText='max-width:340px;text-align:center;color:#c9bed7;min-height:60px';transcript.textContent='Poppy will respond using the current Bot.Mind AI.';
+ const subtitle=document.createElement('p');subtitle.textContent='Voice call · Browser voice (Chatterbox unavailable)';
+ const status=document.createElement('p');status.textContent='Calling '+c.name+'…';
+ const transcript=document.createElement('p');transcript.style.cssText='max-width:340px;text-align:center;color:#c9bed7;min-height:60px';transcript.textContent='Connecting microphone…';
  if(c.image){const img=document.createElement('img');img.src=c.image;img.alt='';img.style.cssText='width:130px;height:130px;object-fit:cover;border-radius:50%;border:3px solid #9d6fe3';overlay.append(img)}
- const mic=document.createElement('button');mic.textContent='🎙 Talk';mic.className='bm-call-mic';
+ const mic=document.createElement('button');mic.type='button';mic.textContent='🎙 Mute';mic.className='bm-call-mic';
  const typed=document.createElement('input');typed.type='text';typed.placeholder='Type here if microphone fails';typed.setAttribute('aria-label','Message during call');typed.style.cssText='width:min(340px,90vw);box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #715a88;background:#231d2b;color:white;font-size:16px';
  const sendTyped=document.createElement('button');sendTyped.type='button';sendTyped.textContent='Send typed message';sendTyped.style.cssText='background:#59417f';
- const end=document.createElement('button');end.textContent='☎ End call';end.className='bm-call-end';
+ const end=document.createElement('button');end.type='button';end.textContent='☎ End call';end.className='bm-call-end';
  overlay.append(title,subtitle,status,transcript,mic,typed,sendTyped,end);document.body.append(overlay);
  const meter=document.createElement('div');meter.id='bmCallMeter';meter.innerHTML='<strong></strong><div class="bm-call-track"><div class="bm-call-fill"></div></div><small></small>';overlay.insertBefore(meter,mic);
- const call={overlay,recognition:null,started:true};activeCall=call;
- updateCallMeter(allowance);
- callTicker=setInterval(async()=>{if(activeCall!==call)return;try{updateCallMeter(await callQuota('heartbeat'))}catch{status.textContent='Call connection interrupted'}},1000);
+ const call={overlay,recognition:null,started:true,muted:false,busy:false,speaking:false,stopping:false,restartTimer:null,micError:false};activeCall=call;
+ const connected=()=>activeCall===call&&!call.muted&&!call.busy&&!call.speaking;
+ const scheduleListen=(delay=500)=>{
+  if(!connected()||call.restartTimer)return;
+  call.restartTimer=setTimeout(()=>{call.restartTimer=null;startListening()},delay);
+ };
+ const startListening=()=>{
+  if(!connected()||call.recognition)return;
+  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!Recognition){status.textContent='Microphone speech recognition unavailable. Use the text box below.';return}
+  const recognition=new Recognition();call.recognition=recognition;call.micError=false;call.stopping=false;
+  recognition.lang='en-US';recognition.interimResults=false;recognition.continuous=false;
+  status.textContent='Connected · Listening…';mic.textContent='🎙 Mute';
+  recognition.onresult=e=>{
+   const heard=Array.from(e.results).map(r=>r[0]?.transcript||'').join(' ').trim();
+   if(!heard||activeCall!==call||current!==idx||call.muted)return;
+   call.busy=true;call.stopping=true;
+   try{recognition.stop()}catch{}
+   sendCallMessage(heard);
+  };
+  recognition.onerror=e=>{
+   if(activeCall!==call)return;
+   if(e.error==='aborted')return;
+   if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){
+    call.micError=true;call.muted=true;mic.textContent='🎙 Retry microphone';
+    status.textContent='Microphone '+e.error+'. Allow microphone access in Chrome, then tap Retry. You can also type below.';
+   }else if(e.error!=='no-speech'){status.textContent='Microphone: '+e.error+'. Reconnecting…'}
+  };
+  recognition.onend=()=>{
+   if(call.recognition===recognition)call.recognition=null;
+   if(activeCall!==call)return;
+   if(connected())scheduleListen(650);
+  };
+  try{recognition.start()}catch(e){call.recognition=null;status.textContent='Microphone could not start. Tap Retry microphone or type below.';call.muted=true;mic.textContent='🎙 Retry microphone'}
+ };
  const speak=text=>{
-  if(!activeCall||activeCall!==call)return;
-  if(!('speechSynthesis'in window)){status.textContent='Voice playback unavailable';return}
+  if(activeCall!==call)return;
+  if(!('speechSynthesis'in window)){call.busy=false;status.textContent='Voice playback unavailable; microphone reconnecting';scheduleListen();return}
+  call.speaking=true;
   speechSynthesis.cancel();
   const utterance=new SpeechSynthesisUtterance(text);
   utterance.lang='en-US';utterance.rate=1.02;utterance.pitch=1.22;
   const voices=speechSynthesis.getVoices();utterance.voice=voices.find(v=>/female|samantha|zira|google us english/i.test(v.name)&&v.lang.startsWith('en'))||voices.find(v=>v.lang.startsWith('en'))||null;
   status.textContent=c.name+' is speaking…';
-  utterance.onend=()=>{if(activeCall===call)status.textContent='Tap the microphone to talk'};
-  utterance.onerror=()=>{if(activeCall===call)status.textContent='Audio unavailable; tap to try again'};
-  speechSynthesis.speak(utterance);
+  const finished=()=>{if(activeCall!==call)return;call.speaking=false;call.busy=false;if(!call.muted){status.textContent='Connected · Listening…';scheduleListen(500)}};
+  utterance.onend=finished;utterance.onerror=finished;
+  try{speechSynthesis.speak(utterance)}catch{finished()}
  };
  const sendCallMessage=heard=>{
   if(!heard||activeCall!==call||current!==idx)return;
+  call.busy=true;
+  if(call.restartTimer){clearTimeout(call.restartTimer);call.restartTimer=null}
+  if(call.recognition){call.stopping=true;try{call.recognition.abort()}catch{}}
   transcript.textContent='You: '+heard;status.textContent='Waiting for '+c.name+'…';
   const before=(history[idx]||[]).length;
   $('message').value=heard;$('sendform').requestSubmit();
@@ -559,31 +595,27 @@ async function startCharacterCall(){
    const newer=(history[idx]||[]).slice(before);
    const reply=newer.findLast(m=>m.from==='bot');
    if(reply){clearInterval(check);transcript.textContent=c.name+': '+reply.text;speak(reply.text)}
-   else if(newer.some(m=>m.from==='system'&&m.retry)){clearInterval(check);status.textContent='AI unavailable. Try again.'}
-   else if(++attempts>90){clearInterval(check);status.textContent='Response timed out. Try again.'}
+   else if(newer.some(m=>m.from==='system'&&m.retry)){clearInterval(check);call.busy=false;status.textContent='AI unavailable. Try again.';scheduleListen()}
+   else if(++attempts>90){clearInterval(check);call.busy=false;status.textContent='Response timed out. Try again.';scheduleListen()}
   },1000);
  };
  sendTyped.onclick=()=>{const msg=typed.value.trim();if(!msg)return;typed.value='';sendCallMessage(msg)};
  typed.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();sendTyped.click()}};
  mic.onclick=()=>{
   if(activeCall!==call)return;
-  if(call.recognition){try{call.recognition.stop()}catch{}return}
-  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SpeechRecognition){status.textContent='Speech recognition is unavailable in this browser. Try Chrome on Android.';return}
-  if('speechSynthesis'in window)speechSynthesis.cancel();
-  const recognition=new SpeechRecognition();call.recognition=recognition;
-  recognition.lang='en-US';recognition.interimResults=false;recognition.continuous=false;
-  call.micError=false;status.textContent='Listening…';mic.textContent='■ Stop listening';
-  recognition.onresult=e=>{
-   const heard=Array.from(e.results).map(r=>r[0]?.transcript||'').join(' ').trim();
-   if(!heard||activeCall!==call||current!==idx)return;
-   sendCallMessage(heard);
-  };
-  recognition.onerror=e=>{if(activeCall===call){call.micError=true;status.textContent='Microphone error: '+e.error+'. Check Chrome site microphone permission, or type below.'}};
-  recognition.onend=()=>{call.recognition=null;mic.textContent='🎙 Talk';if(activeCall===call&&status.textContent==='Listening…')status.textContent='No speech detected. Check microphone permission or type below.'};
-  try{recognition.start()}catch{call.recognition=null;status.textContent='Could not start microphone'}
+  call.muted=!call.muted;
+  if(call.muted){
+   if(call.restartTimer){clearTimeout(call.restartTimer);call.restartTimer=null}
+   try{call.recognition?.abort()}catch{}
+   mic.textContent='🎙 Unmute';status.textContent='Microphone muted';
+  }else{
+   mic.textContent='🎙 Mute';status.textContent='Connecting microphone…';scheduleListen(100);
+  }
  };
- end.onclick=endCharacterCall;
+ end.onclick=()=>{if(call.restartTimer)clearTimeout(call.restartTimer);endCharacterCall()};
+ updateCallMeter(allowance);
+ callTicker=setInterval(async()=>{if(activeCall!==call)return;try{updateCallMeter(await callQuota('heartbeat'))}catch{if(!call.busy)status.textContent='Call allowance connection interrupted'}},1000);
+ scheduleListen(650);
 }
 function openCharacterDetails(){
  if(current===null)return;
