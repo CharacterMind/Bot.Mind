@@ -617,8 +617,8 @@ async function startCharacterCall(){
   if(activeCall!==call)return;
   call.speaking=true;status.textContent='AI thinking';call.abortVoice=new AbortController();
   try{
-   const clean=text.replace(/\*[^*]+\*/g,'').trim()||text;const response=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},signal:call.abortVoice.signal,body:JSON.stringify({text:clean.slice(0,700)})});
-   if(!response.ok){const detail=await response.json().catch(()=>({}));throw Error(detail.error||'Voice unavailable')}
+   const clean=text.replace(/\*[^*]+\*/g,'').trim()||text;let response=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},signal:call.abortVoice.signal,body:JSON.stringify({text:clean.slice(0,700)})});
+   if(response.status===409&&window.bmRestoreVoice){await window.bmRestoreVoice();response=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},signal:call.abortVoice.signal,body:JSON.stringify({text:clean.slice(0,700)})})}if(!response.ok){const detail=await response.json().catch(()=>({}));throw Error(detail.error||'Voice unavailable')}
    const blob=await response.blob();if(activeCall!==call)return;if(!blob.size)throw Error('Empty audio');
    const ctx=call.audioContext;if(!ctx)throw Error('Audio context unavailable');const buffer=await ctx.decodeAudioData(await blob.arrayBuffer());if(activeCall!==call)return;await ctx.resume();if(activeCall!==call)return;const source=ctx.createBufferSource();source.buffer=buffer;source.connect(ctx.destination);call.source=source;status.textContent='';overlay.dataset.speaking='true';interrupt.style.display='block';await new Promise(resolve=>{source.onended=resolve;source.start()});
   }catch(error){console.warn('Call audio unavailable:',error.message);if(activeCall===call){status.textContent='Voice unavailable';showCallWarning('Character audio failed. No generic voice will be played.');}}
@@ -1185,5 +1185,7 @@ render();
 <script>
 (()=>{const viewport=window.visualViewport;const resize=()=>{document.documentElement.style.setProperty('--bm-viewport-height',(viewport?.height||window.innerHeight)+'px');};resize();window.addEventListener('resize',resize);viewport?.addEventListener('resize',resize);})();
 </script>
-</body>
+<script>
+(()=>{const open=()=>{const f=document.createElement('input');f.type='file';f.accept='.wav,audio/wav';f.onchange=async()=>{const file=f.files[0];if(!file)return;try{const db=await new Promise((ok,no)=>{const q=indexedDB.open('bmVoice',1);q.onupgradeneeded=()=>q.result.createObjectStore('files');q.onsuccess=()=>ok(q.result);q.onerror=no});await new Promise((ok,no)=>{const t=db.transaction('files','readwrite');t.objectStore('files').put(file,'reference');t.oncomplete=ok;t.onerror=no});db.close();await window.bmRestoreVoice();alert('Character voice reference restored.')}catch(e){alert(e.message||'Voice upload failed')}};f.click()};window.bmRestoreVoice=async()=>{const db=await new Promise((ok,no)=>{const q=indexedDB.open('bmVoice',1);q.onupgradeneeded=()=>q.result.createObjectStore('files');q.onsuccess=()=>ok(q.result);q.onerror=no});const file=await new Promise((ok,no)=>{const q=db.transaction('files').objectStore('files').get('reference');q.onsuccess=()=>ok(q.result);q.onerror=no});db.close();if(!file)throw Error('Voice recording needs restoring');const r=await fetch('/api/voice-reference',{method:'POST',headers:{'Content-Type':'audio/wav'},body:file});if(!r.ok)throw Error((await r.json()).error||'Voice upload failed')};window.bmUploadVoice=open;if(new URLSearchParams(location.search).has('restoreVoice')){const b=document.createElement('button');b.textContent='Restore character voice';b.style.cssText='position:fixed;bottom:90px;left:50%;transform:translateX(-50%);z-index:9999;padding:14px;background:#345b83;color:white;border-radius:16px';b.onclick=open;document.body.append(b)}})();
+</script></body>
 </html>
