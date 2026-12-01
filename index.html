@@ -457,6 +457,27 @@ $('ownerEdit').onclick=()=>{
   c.hiddenFromDiscover=true;c.deletedLocally=true;persist();panel.remove();page('home');render();
  };
 };
+// Short original notification tones; no external audio files or copyrighted sounds.
+let bmAudioContext=null;
+function playChatTone(kind){
+ try{
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtx)return;
+  if(!bmAudioContext)bmAudioContext=new AudioCtx();
+  if(bmAudioContext.state==='suspended')bmAudioContext.resume().catch(()=>{});
+  const now=bmAudioContext.currentTime;
+  const notes=kind==='sent'?[{f:590,t:0},{f:790,t:.09}]:[{f:740,t:0},{f:990,t:.12}];
+  for(const note of notes){
+   const oscillator=bmAudioContext.createOscillator(),gain=bmAudioContext.createGain();
+   oscillator.type='sine';oscillator.frequency.setValueAtTime(note.f,now+note.t);
+   gain.gain.setValueAtTime(.0001,now+note.t);
+   gain.gain.exponentialRampToValueAtTime(.065,now+note.t+.012);
+   gain.gain.exponentialRampToValueAtTime(.0001,now+note.t+.13);
+   oscillator.connect(gain);gain.connect(bmAudioContext.destination);
+   oscillator.start(now+note.t);oscillator.stop(now+note.t+.14);
+  }
+ }catch(err){console.warn('Chat notification sound unavailable',err)}
+}
 let activeCall=null;
 function endCharacterCall(){
  if(!activeCall)return;
@@ -810,6 +831,7 @@ $('sendform').onsubmit=async e=>{
  // portion that can fit its finite context window.
  const past=(history[idx]||[]).slice(-20);
  history[idx].push({from:'me',text});
+ playChatTone('sent');
  ensureDate(idx);$('message').value='';persist();renderMessages();
  const button=$('sendform').querySelector('button');button.disabled=true;
  let view=null;
@@ -850,6 +872,7 @@ $('sendform').onsubmit=async e=>{
    updateLiveBubble(view,generated,idx);
   }
   history[idx].push({from:'bot',text:generated,...(Number.isFinite(tokenCount)?{tokens:tokenCount}:{})});
+  playChatTone('received');
   persist();
  }catch(err){
   if(view?.wrapper.isConnected)view.wrapper.remove();
