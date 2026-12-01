@@ -589,15 +589,14 @@ async function startCharacterCall(){
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!Recognition){status.textContent='Microphone unavailable in this browser';return}
   const recognition=new Recognition();call.recognition=recognition;call.micError=false;call.stopping=false;
-  recognition.lang='en-US';recognition.interimResults=true;recognition.continuous=true;recognition.maxAlternatives=1;let pending='',silenceTimer=null;const submitHeard=()=>{clearTimeout(silenceTimer);const heard=pending.trim();if(!heard||!connected()||current!==idx)return;pending='';call.busy=true;call.stopping=true;try{recognition.abort()}catch{};sendCallMessage(heard)};
+  recognition.lang='en-US';recognition.interimResults=true;recognition.continuous=true;recognition.maxAlternatives=1;let pending=call.pendingSpeech||'',baseSpeech=pending,silenceTimer=null;call.pendingSpeech='';const submitHeard=()=>{clearTimeout(silenceTimer);const heard=pending.trim();if(!heard||!connected()||current!==idx)return;pending='';call.busy=true;call.stopping=true;try{recognition.abort()}catch{};sendCallMessage(heard)};
   status.textContent='Listening';recognition.onstart=()=>{if(connected())status.textContent='Listening'};mic.textContent='🎙';micLabel.textContent='Mute';
   recognition.onresult=e=>{
    if(!connected()||current!==idx)return;
-   pending=Array.from(e.results).map(r=>r[0]?.transcript||'').join(' ').trim();
+   pending=[baseSpeech,Array.from(e.results).map(r=>r[0]?.transcript||'').join(' ')].filter(Boolean).join(' ').trim();
    if(!pending)return;
    clearTimeout(silenceTimer);
-   if(e.results[e.results.length-1].isFinal)submitHeard();
-   else silenceTimer=setTimeout(submitHeard,1500);
+   silenceTimer=setTimeout(submitHeard,3200);
   };
   recognition.onerror=e=>{
    if(activeCall!==call)return;
@@ -608,10 +607,10 @@ async function startCharacterCall(){
    }else if(e.error!=='no-speech'){call.muted=true;micLabel.textContent='Retry mic';status.textContent='Speech recognition failed: '+e.error}
   };
   recognition.onend=()=>{
-   clearTimeout(silenceTimer);if(pending&&connected())submitHeard();
+   clearTimeout(silenceTimer);if(pending&&connected()){call.pendingSpeech=pending;silenceTimer=setTimeout(()=>{if(call.pendingSpeech===pending&&connected()){call.pendingSpeech='';submitHeard()}},3200);}
    if(call.recognition===recognition)call.recognition=null;
    if(activeCall!==call)return;
-   if(connected())scheduleListen(650);
+   if(connected())scheduleListen(350);
   };
   try{recognition.start()}catch(e){call.recognition=null;status.textContent='Microphone unavailable';call.muted=true;mic.textContent='🎙 Retry microphone'}
  };
