@@ -617,15 +617,15 @@ async function startCharacterCall(){
  };
  const speak=async text=>{
   if(activeCall!==call)return;
-  call.speaking=true;status.textContent='AI thinking';call.abortVoice=new AbortController();
+  call.speaking=true;status.textContent='Preparing character voice…';call.abortVoice=new AbortController();const voiceTimeout=setTimeout(()=>call.abortVoice?.abort(),125000);
   try{
    const clean=text.replace(/\*[^*]+\*/g,'').trim()||text;let response=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},signal:call.abortVoice.signal,body:JSON.stringify({text:clean.slice(0,700)})});
    if(response.status===409&&window.bmRestoreVoice){await window.bmRestoreVoice();response=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},signal:call.abortVoice.signal,body:JSON.stringify({text:clean.slice(0,700)})})}if(!response.ok){const detail=await response.json().catch(()=>({}));throw Error(detail.error||'Voice unavailable')}
    const blob=await response.blob();if(activeCall!==call)return;if(!blob.size)throw Error('Empty audio');
    const ctx=call.audioContext;if(!ctx)throw Error('Audio context unavailable');const buffer=await ctx.decodeAudioData(await blob.arrayBuffer());if(activeCall!==call)return;await ctx.resume();if(activeCall!==call)return;const source=ctx.createBufferSource();source.buffer=buffer;source.connect(ctx.destination);call.source=source;status.textContent='';overlay.dataset.speaking='true';interrupt.style.display='block';await new Promise(resolve=>{source.onended=resolve;source.start()});
-  }catch(error){console.warn('Call audio unavailable:',error.message);if(activeCall===call){status.textContent='Voice unavailable';showCallWarning('Character audio failed. No generic voice will be played.');}}
+  }catch(error){console.warn('Call audio unavailable:',error.message);if(activeCall===call){call.muted=true;micLabel.textContent='Retry mic';status.textContent=error.name==='AbortError'?'Voice generation timed out':('Voice unavailable: '+error.message);showCallWarning(status.textContent); }}
   finally{
-   if(call.audioUrl){URL.revokeObjectURL(call.audioUrl);call.audioUrl=null}call.audio=null;call.source=null;overlay.dataset.speaking='false';
+   clearTimeout(voiceTimeout);if(call.audioUrl){URL.revokeObjectURL(call.audioUrl);call.audioUrl=null}call.audio=null;call.source=null;overlay.dataset.speaking='false';
    if(activeCall!==call)return;
    call.speaking=false;call.busy=false;interrupt.style.display='none';
    if(!call.muted)scheduleListen(650);
@@ -636,7 +636,7 @@ async function startCharacterCall(){
   call.busy=true;
   if(call.restartTimer){clearTimeout(call.restartTimer);call.restartTimer=null}
   if(call.recognition){call.stopping=true;try{call.recognition.abort()}catch{}}
-  transcript.textContent='You: '+heard;status.textContent='AI thinking';cue('thinking');
+  transcript.textContent='You: '+heard;status.textContent='Waiting for character reply…';cue('thinking');
   const before=(history[idx]||[]).length;
   $('message').value=heard;$('sendform').requestSubmit();
   let attempts=0;
