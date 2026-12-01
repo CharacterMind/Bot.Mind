@@ -203,7 +203,7 @@ async function voiceProxy(req,res,pathname){
  try{
   let upstream;
   if(pathname==="/api/voice-reference"){
-   if(!/audio\\/wav|audio\\/x-wav|application\\/octet-stream/i.test(req.headers["content-type"]||""))return json(res,415,{error:"Upload a WAV recording"});
+   if(!["audio/wav","audio/x-wav","application/octet-stream"].some(t=>(req.headers["content-type"]||"").toLowerCase().startsWith(t)))return json(res,415,{error:"Upload a WAV recording"});
    const bytes=await readAudio(req,res);
    if(!bytes.length)return json(res,400,{error:"Empty audio file"});
    const form=new FormData();form.append("file",new Blob([bytes],{type:"audio/wav"}),"reference.wav");
