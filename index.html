@@ -533,7 +533,7 @@ function playChatTone(kind){
 let callTicker=null,callWarningThreshold=0;
 async function callQuota(action='status'){
  const url='/api/call-usage'+(action==='status'?'':'?action='+action);
- const r=await fetch(url,{method:action==='status'?'GET':'POST'});
+ const r=await fetch(url,{method:action==='status'?'GET':'POST',signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw Error('Could not check call allowance');
  return r.json();
 }
@@ -557,7 +557,7 @@ let activeCall=null;
 function endCharacterCall(){
  if(!activeCall)return;
  const call=activeCall;activeCall=null;
- clearInterval(callTicker);callTicker=null;
+ clearInterval(callTicker);callTicker=null;clearInterval(call.displayTicker);clearTimeout(call.silenceTimer);
  if(call.started)callQuota('end').catch(()=>{});
  try{call.recognition?.abort()}catch{}
  try{call.abortVoice?.abort();call.source?.stop();call.audioContext?.close();call.audio?.pause();if(call.audioUrl)URL.revokeObjectURL(call.audioUrl)}catch{}
@@ -631,9 +631,9 @@ async function startCharacterCall(){
  };
  const speak=async text=>{
   if(activeCall!==call)return;
-  call.speaking=true;status.textContent='AI thinking';call.abortVoice=new AbortController();const voiceTimeout=setTimeout(()=>call.abortVoice?.abort(),125000);
+  call.speaking=true;status.textContent='AI thinking';call.abortVoice=new AbortController();const voiceTimeout=setTimeout(()=>call.abortVoice?.abort(),45000);
   try{
-   const clean=text.replace(/\*[^*]+\*/g,'').trim()||text;let response=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},signal:call.abortVoice.signal,body:JSON.stringify({text:clean.slice(0,700)})});
+   const clean=text.replace(/\*[^*]+\*/g,'').trim()||text;let response=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},signal:call.abortVoice.signal,body:JSON.stringify({text:clean.slice(0,240)})});
    if(response.status===409&&window.bmRestoreVoice){await Promise.race([window.bmRestoreVoice(),new Promise((_,reject)=>setTimeout(()=>reject(Error('Voice restoration timed out')),20000))]);response=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},signal:call.abortVoice.signal,body:JSON.stringify({text:clean.slice(0,700)})})}if(!response.ok){const detail=await response.json().catch(()=>({}));throw Error(detail.error||'Voice unavailable')}
    const blob=await response.blob();if(activeCall!==call)return;if(!blob.size)throw Error('Empty audio');
    const ctx=call.audioContext;if(!ctx)throw Error('Audio context unavailable');const buffer=await ctx.decodeAudioData(await blob.arrayBuffer());if(activeCall!==call)return;await ctx.resume();if(activeCall!==call)return;const source=ctx.createBufferSource();source.buffer=buffer;source.connect(ctx.destination);call.source=source;status.textContent='';overlay.dataset.speaking='true';interrupt.style.display='block';await new Promise(resolve=>{source.onended=resolve;source.start()});
@@ -660,7 +660,7 @@ async function startCharacterCall(){
    const reply=newer.findLast(m=>m.from==='bot');
    if(reply){clearInterval(check);transcript.textContent=c.name+': '+reply.text;speak(reply.text)}
    else if(newer.some(m=>m.from==='system'&&m.retry)){clearInterval(check);call.busy=false;status.textContent='AI unavailable. Try again.';scheduleListen()}
-   else if(++attempts>90){clearInterval(check);call.busy=false;status.textContent='Response timed out. Try again.';scheduleListen()}
+   else if(++attempts>45){clearInterval(check);call.busy=false;status.textContent='Response timed out. Try again.';scheduleListen()}
   },1000);
  };
  interrupt.onclick=()=>{if(activeCall!==call||!call.speaking)return;try{call.source?.stop();call.audio?.pause();call.audio?.dispatchEvent(new Event('ended'))}catch{}};
@@ -678,8 +678,9 @@ async function startCharacterCall(){
   }
  };
  end.onclick=()=>{if(call.restartTimer)clearTimeout(call.restartTimer);endCharacterCall()};
- updateCallMeter(allowance);
- callTicker=setInterval(async()=>{if(activeCall!==call)return;try{updateCallMeter(await callQuota('heartbeat'))}catch{if(!call.busy)status.textContent='Call allowance connection interrupted'}},15000);
+ let remainingAtSync=allowance.remainingMs,syncedAt=Date.now();updateCallMeter(allowance);
+ call.displayTicker=setInterval(()=>{if(activeCall!==call)return;const el=meter.querySelector('strong');if(el)el.textContent=callTime(remainingAtSync-(Date.now()-syncedAt))+' remaining'},250);
+ callTicker=setInterval(async()=>{if(activeCall!==call)return;try{const u=await callQuota('heartbeat');if(activeCall!==call)return;remainingAtSync=u.remainingMs;syncedAt=Date.now();updateCallMeter(u)}catch{}},15000);
  status.textContent='Calling…';setTimeout(()=>{if(activeCall!==call)return;status.textContent='Connecting…';cue('connected');scheduleListen(100)},650);
 }
 function openCharacterDetails(){
