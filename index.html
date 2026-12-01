@@ -565,16 +565,8 @@ async function startCharacterCall(){
  const micControl=document.createElement('div');micControl.className='bm-call-control';const micLabel=document.createElement('span');micLabel.textContent='Mute';micControl.append(mic,micLabel);
  const endControl=document.createElement('div');endControl.className='bm-call-control';const endLabel=document.createElement('span');endLabel.textContent='Hang up';endControl.append(end,endLabel);controls.append(micControl,endControl);
  const extras=document.createElement('div');extras.className='bm-call-extras';
- const typedDetails=document.createElement('details');typedDetails.className='bm-call-typed';const typedSummary=document.createElement('summary');typedSummary.textContent='Having microphone trouble? Type instead';typedDetails.append(typedSummary,typed,sendTyped);
+ const typedDetails=document.createElement('details');typedDetails.className='bm-call-typed';const typedSummary=document.createElement('summary');typedSummary.textContent='Keyboard';typedDetails.append(typedSummary,typed,sendTyped);
  overlay.append(main,controls,extras);document.body.append(overlay);
- const voiceUpload=document.createElement('details');voiceUpload.className='bm-call-typed';
- voiceUpload.innerHTML='<summary>Set up Poppy voice (owner)</summary><p>Select the Poppy WAV recording on your phone. Owner Google sign-in is required.</p>';
- const voiceFile=document.createElement('input');voiceFile.type='file';voiceFile.accept='.wav,audio/wav';voiceFile.style.cssText='width:100%;margin:8px 0';
- const voiceButton=document.createElement('button');voiceButton.type='button';voiceButton.textContent='Upload Poppy voice';
- const voiceFeedback=document.createElement('p');voiceFeedback.style.cssText='font-size:13px';
- voiceButton.onclick=async()=>{const file=voiceFile.files?.[0];if(!file){voiceFeedback.textContent='Select a WAV file first';return}voiceButton.disabled=true;voiceFeedback.textContent='Uploading voice…';try{const r=await fetch('/api/voice-reference',{method:'POST',headers:{'Content-Type':'audio/wav'},body:file});const data=await r.json();if(!r.ok)throw Error(data.error||'Upload failed');voiceFeedback.textContent='Voice reference ready. Try speaking to Poppy.'}catch(e){voiceFeedback.textContent=e.message}finally{voiceButton.disabled=false}};
- voiceUpload.append(voiceFile,voiceButton,voiceFeedback);
- if(/poppy/i.test(c.name))extras.append(voiceUpload);
  const meter=document.createElement('div');meter.id='bmCallMeter';meter.innerHTML='<strong></strong><div class="bm-call-track"><div class="bm-call-fill"></div></div><small></small>';extras.append(meter,typedDetails);
  const call={overlay,recognition:null,started:true,muted:false,busy:false,speaking:false,stopping:false,restartTimer:null,micError:false,replyToken:0,audioContext:null,audio:null,audioUrl:null};activeCall=call;
  const cue=kind=>{}; // Silent: no browser-generated call tones or microphone TTS.
@@ -602,19 +594,19 @@ async function startCharacterCall(){
    if(e.error==='aborted')return;
    if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){
     call.micError=true;call.muted=true;mic.textContent='🎙';micLabel.textContent='Retry mic';
-    status.textContent='Microphone '+e.error+'. Allow microphone access in Chrome, then tap Retry. You can also type below.';
-   }else if(e.error!=='no-speech'){status.textContent='Microphone: '+e.error+'. Reconnecting…'}
+    status.textContent='Microphone unavailable';
+   }else if(e.error!=='no-speech'){status.textContent='Reconnecting…'}
   };
   recognition.onend=()=>{
    if(call.recognition===recognition)call.recognition=null;
    if(activeCall!==call)return;
    if(connected())scheduleListen(650);
   };
-  try{recognition.start()}catch(e){call.recognition=null;status.textContent='Microphone could not start. Tap Retry microphone or type below.';call.muted=true;mic.textContent='🎙 Retry microphone'}
+  try{recognition.start()}catch(e){call.recognition=null;status.textContent='Microphone unavailable';call.muted=true;mic.textContent='🎙 Retry microphone'}
  };
  const speak=async text=>{
   if(activeCall!==call)return;
-  call.speaking=true;status.textContent='Generating Poppy voice…';
+  call.speaking=true;status.textContent='Connecting…';
   try{
    const response=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
    if(!response.ok){const detail=await response.json().catch(()=>({}));throw Error(detail.error||'Voice unavailable')}
@@ -622,7 +614,7 @@ async function startCharacterCall(){
    const url=URL.createObjectURL(blob);call.audioUrl=url;
    const audio=new Audio(url);call.audio=audio;status.textContent=c.name+' speaking';interrupt.style.display='block';
    await new Promise((resolve,reject)=>{audio.onended=resolve;audio.onerror=()=>reject(Error('Audio playback failed'));audio.play().catch(reject)});
-  }catch(error){if(activeCall===call)status.textContent='Voice unavailable: '+error.message+' · Microphone reconnecting';}
+  }catch(error){console.warn('Call audio unavailable:',error.message);if(activeCall===call)status.textContent='Listening';}
   finally{
    if(call.audioUrl){URL.revokeObjectURL(call.audioUrl);call.audioUrl=null}call.audio=null;
    if(activeCall!==call)return;
