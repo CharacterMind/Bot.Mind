@@ -216,7 +216,7 @@ async function voiceProxy(req,res,pathname){
    const form=new FormData();form.append("text",text);
    upstream=await fetch(NANO_URL+"/synthesize",{method:"POST",headers:voiceHeaders(),body:form,signal:AbortSignal.timeout(120000)});
   }
-  if(!upstream.ok){let detail="Voice service unavailable";try{const e=await upstream.json();detail=String(e.detail||detail).slice(0,200)}catch{}return json(res,upstream.status===409?409:502,{error:detail})}
+  if(!upstream.ok){console.warn("[voice upstream] HTTP "+upstream.status+" content-type="+(upstream.headers.get("content-type")||"unknown"));let detail="Voice service unavailable (HTTP "+upstream.status+")";try{const e=await upstream.json();detail=String(e.detail||detail).slice(0,200)}catch{}return json(res,upstream.status===409?409:502,{error:detail})}
   if(pathname==="/api/voice-reference")return json(res,200,await upstream.json());
   const wav=Buffer.from(await upstream.arrayBuffer());if(wav.length<44||wav.toString("ascii",0,4)!=="RIFF"||wav.toString("ascii",8,12)!=="WAVE")return json(res,502,{error:"Voice backend did not return WAV audio"});res.writeHead(200,{"Content-Type":"audio/wav","Cache-Control":"no-store","Content-Length":wav.length});res.end(wav);
  }catch(e){console.warn("[voice]",String(e.message).slice(0,200));if(!res.headersSent)json(res,502,{error:"Voice service could not complete request"})}
