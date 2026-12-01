@@ -589,14 +589,15 @@ async function startCharacterCall(){
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!Recognition){status.textContent='Microphone unavailable in this browser';return}
   const recognition=new Recognition();call.recognition=recognition;call.micError=false;call.stopping=false;
-  recognition.lang='en-US';recognition.interimResults=false;recognition.continuous=false;
-  status.textContent='Start speaking';recognition.onspeechstart=()=>{if(activeCall===call)status.textContent='Listening'};mic.textContent='🎙';micLabel.textContent='Mute';
+  recognition.lang='en-US';recognition.interimResults=true;recognition.continuous=true;recognition.maxAlternatives=1;let pending='',silenceTimer=null;const submitHeard=()=>{clearTimeout(silenceTimer);const heard=pending.trim();if(!heard||!connected()||current!==idx)return;pending='';call.busy=true;call.stopping=true;try{recognition.abort()}catch{};sendCallMessage(heard)};
+  status.textContent='Listening';recognition.onstart=()=>{if(connected())status.textContent='Listening'};mic.textContent='🎙';micLabel.textContent='Mute';
   recognition.onresult=e=>{
-   const heard=Array.from(e.results).map(r=>r[0]?.transcript||'').join(' ').trim();
-   if(!heard||activeCall!==call||current!==idx||call.muted)return;
-   call.busy=true;call.stopping=true;
-   try{recognition.stop()}catch{}
-   sendCallMessage(heard);
+   if(!connected()||current!==idx)return;
+   pending=Array.from(e.results).map(r=>r[0]?.transcript||'').join(' ').trim();
+   if(!pending)return;
+   clearTimeout(silenceTimer);
+   if(e.results[e.results.length-1].isFinal)submitHeard();
+   else silenceTimer=setTimeout(submitHeard,1500);
   };
   recognition.onerror=e=>{
    if(activeCall!==call)return;
@@ -604,9 +605,10 @@ async function startCharacterCall(){
    if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){
     call.micError=true;call.muted=true;mic.textContent='🎙';micLabel.textContent='Retry mic';
     status.textContent='Microphone unavailable';
-   }else if(e.error!=='no-speech'){status.textContent='Reconnecting…'}
+   }else if(e.error!=='no-speech'){call.muted=true;micLabel.textContent='Retry mic';status.textContent='Speech recognition failed: '+e.error}
   };
   recognition.onend=()=>{
+   clearTimeout(silenceTimer);if(pending&&connected())submitHeard();
    if(call.recognition===recognition)call.recognition=null;
    if(activeCall!==call)return;
    if(connected())scheduleListen(650);
