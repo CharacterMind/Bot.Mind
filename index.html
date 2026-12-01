@@ -146,6 +146,7 @@ body.in-chat #profileButton{display:none!important}
 .bm-call-overlay{position:fixed;inset:0;z-index:500;background:#12101b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px}.bm-call-overlay h2{margin:0}.bm-call-overlay p{margin:0;text-align:center}.bm-call-overlay button{border:0;border-radius:40px;padding:15px 28px;color:white;font-size:17px}.bm-call-mic{background:#7651be}.bm-call-end{background:#ba3450}
 #conversation #sendform{display:flex;align-items:center;gap:10px;margin-right:66px}#conversation #sendform input{min-width:0;flex:1}#conversation{position:relative}#chatCallButton.bm-inline-call{position:absolute;right:0;margin-top:-66px;width:54px;height:54px;border:1px solid #444;border-radius:50%;background:#232127;color:#f3effb;display:flex;align-items:center;justify-content:center;cursor:pointer}#chatCallButton.bm-inline-call:active{background:#48365b}@media(max-width:400px){#chatCallButton.bm-inline-call{width:48px;height:48px;margin-top:-62px}#conversation #sendform{margin-right:60px}}
 #bmCallMeter{width:min(340px,90vw);text-align:center;display:grid;gap:8px}#bmCallMeter strong{font-size:16px}#bmCallMeter small{color:#b8a9c8}.bm-call-track{height:9px;background:#34303d;border-radius:20px;overflow:hidden}.bm-call-fill{height:100%;width:0;background:#a16af3;transition:width .3s}#bmCallWarning{position:fixed;z-index:999;left:50%;top:20px;transform:translateX(-50%);width:min(440px,90vw);padding:15px;background:#3b294b;color:#fff;border:1px solid #b584e8;border-radius:14px;box-shadow:0 5px 20px #0009;text-align:center}#bmCallWarning[hidden]{display:none}
+#bmUsageBanner{margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:#34263f;border:1px solid #8862b0;color:#e9d8ff;font-size:13px;line-height:1.45}#bmUsageBanner[hidden]{display:none}#bmUsageBanner strong{font-size:14px}#bmUsageBanner .bm-usage-mini{height:5px;border-radius:10px;background:#554260;overflow:hidden;margin-top:8px}#bmUsageBanner .bm-usage-mini>div{height:100%;background:#b787ec;transition:width .3s}
 </style>
 </head>
 <body>
@@ -218,6 +219,7 @@ body.in-chat #profileButton{display:none!important}
 <section id="conversation" hidden>
 <div class="chat-heading"><img id="chatavatar" class="avatar" alt="Character portrait" hidden><h1 id="chatname"></h1><button id="characterDetailsToggle" type="button" aria-label="Open character details" aria-expanded="false" style="margin-left:auto;padding:10px 13px;border:1px solid #6b4c90;border-radius:12px;background:#30243e;color:#e4c6ff;font-size:20px">☰</button><button id="ownerEdit" type="button" hidden style="padding:9px;border-radius:10px;background:#393045;color:white;border:1px solid #675878">✎</button><button id="poppyPhotoButton" type="button" style="margin-left:auto;background:#292530;color:#c5a5f8;border:1px solid #554569;border-radius:10px;padding:7px 10px" hidden>Set Poppy photo</button><input id="poppyPhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>
 <select id="modelTier" hidden aria-label="Selected AI model"><option value="opas">Opas</option><option value="opes">Opes</option></select><div id="messages"></div>
+<div id="bmUsageBanner" role="status" aria-live="polite" hidden></div>
 <form id="sendform">
 
 <input id="message" placeholder="Message Poppy..." autocomplete="off" aria-label="Message character">
@@ -906,6 +908,7 @@ $('sendform').onsubmit=async e=>{
   history[idx].push({from:'bot',text:generated,...(Number.isFinite(tokenCount)?{tokens:tokenCount}:{})});
   playChatTone('received');
   persist();
+  refreshUsage();
  }catch(err){
   if(view?.wrapper.isConnected)view.wrapper.remove();
   console.error('Bot.Mind AI request failed',err);
@@ -1022,9 +1025,33 @@ $('sidebarUsage').onclick=()=>{closeSidebar();openModal('Usage')};
 $('modalClose').onclick=closeModal;
 $('modalShade').onclick=e=>{if(e.target===$('modalShade'))closeModal()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();$('accountMenu').hidden=true}});
+let weeklyBannerStage=0,sessionBannerStage=0,bannerTimer=null,activeBannerType='';
+function updateTokenBanner(u){
+ const banner=$('bmUsageBanner');if(!banner)return;
+ const weekly=Number.isFinite(u.weeklyPercentage)?Math.min(100,Math.max(0,u.weeklyPercentage)):null;
+ const session=u.plan?.startsWith('Owner')?null:Number.isFinite(u.percentage)?Math.min(100,Math.max(0,u.percentage)):null;
+ let type=null,pct=0,stage=0;
+ if(weekly!==null&&weekly>=25){type='weekly';pct=weekly;stage=weekly>=75?75:weekly>=50?50:25}
+ else if(session!==null&&session>=75){type='session';pct=session;stage=75}
+ if(!type){banner.hidden=true;activeBannerType='';return}
+ const prior=type==='weekly'?weeklyBannerStage:sessionBannerStage;
+ if(type==='weekly')weeklyBannerStage=Math.max(prior,stage);else sessionBannerStage=Math.max(prior,stage);
+ const persistent=pct>=75;
+ if(!persistent&&prior>=stage&&banner.hidden)return;
+ const label=type==='weekly'?'weekly':'session';
+ const heading=pct>=100?'You have reached your '+label+' limit.':pct>=75?"You've reached "+Math.floor(pct)+"% of your "+label+" limit.":"You're approaching your "+label+" limit ("+Math.floor(pct)+"%).";
+ banner.innerHTML='';
+ const strong=document.createElement('strong');strong.textContent=heading;banner.append(strong);
+ const track=document.createElement('div');track.className='bm-usage-mini';
+ const fill=document.createElement('div');fill.style.width=pct+'%';track.append(fill);banner.append(track);
+ banner.hidden=false;activeBannerType=type;
+ clearTimeout(bannerTimer);
+ if(!persistent)bannerTimer=setTimeout(()=>{banner.hidden=true},4500);
+}
 let latestUsage=null;
 function displayUsage(u){
  latestUsage=u;
+ updateTokenBanner(u);
  $('usagePercent').textContent=u.limitReached?'Limit reached':(u.plan.startsWith('Owner')?'No app limit':u.percentage+'% used');
  $('usageFill').style.width=u.percentage+'%';
  $('usageTrack').setAttribute('aria-valuenow',u.percentage);
