@@ -21,6 +21,19 @@ function getSession(req,res){
  return state;
 }
 function usage(state,isOwner=false){return isOwner?{plan:"Owner · Unlimited Chats",percentage:0,resetAt:null,limitReached:false,providerLimitsMayApply:true}:{plan:"Free Plan",percentage:Math.min(100,Math.round(state.used/LIMIT*100)),resetAt:state.resetAt,limitReached:state.used>=LIMIT,providerLimitsMayApply:true};}
+const CALL_WINDOW_MS=3*60*60*1000,CALL_ALLOWANCE_MS=60*60*1000;
+const callSessions=new Map();
+function callKey(req,res){const user=accountFor(req);if(user?.sub)return "user:"+user.sub;const state=getSession(req,res);return "session:"+[...sessions.entries()].find(([,v])=>v===state)?.[0]}
+function callStatus(key,action="status"){
+ const now=Date.now();let c=callSessions.get(key);
+ if(!c){c={start:now,used:0,active:false,last:now};callSessions.set(key,c)}
+ if(now-c.start>=CALL_WINDOW_MS){c.start=now;c.used=0;c.active=false;c.last=now}
+ if(c.active){c.used=Math.min(CALL_ALLOWANCE_MS,c.used+Math.max(0,Math.min(now-c.last,30000)));c.last=now}
+ if(c.used>=CALL_ALLOWANCE_MS)c.active=false;
+ if(action==="start"&&c.used<CALL_ALLOWANCE_MS){c.active=true;c.last=now}
+ if(action==="end")c.active=false;
+ return {active:c.active,usedMs:Math.round(c.used),remainingMs:Math.max(0,Math.round(CALL_ALLOWANCE_MS-c.used)),percentage:Math.min(100,Math.floor(c.used/CALL_ALLOWANCE_MS*100)),resetAt:c.start+CALL_WINDOW_MS,limitReached:c.used>=CALL_ALLOWANCE_MS,windowMs:CALL_WINDOW_MS,allowanceMs:CALL_ALLOWANCE_MS};
+}
 function estimate(text){return Math.max(1,Math.ceil(Buffer.byteLength(String(text),"utf8")/4));}
 setInterval(()=>{for(const [id,s] of sessions)if(s.resetAt&&Date.now()>s.resetAt+WINDOW)sessions.delete(id);},3600000).unref();
 
@@ -209,6 +222,12 @@ const server = http.createServer((req, res) => {
    const token=parseCookie(req,"bm_auth");if(token){const parts=token.split(".");if(parts.length===2)revokedTokens.set(parts[1],Date.now()+AUTH_MAX_AGE)}
    res.setHeader("Set-Cookie","bm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"+(req.headers["x-forwarded-proto"]==="https"?"; Secure":""));
    return json(res,200,{user:null});
+  }
+  if(pathname==="/api/call-usage"&&["GET","POST"].includes(req.method)){
+   const key=callKey(req,res);
+   const action=req.method==="GET"?"status":new URL(req.url,"http://localhost").searchParams.get("action");
+   if(!["status","start","heartbeat","end"].includes(action))return json(res,400,{error:"Invalid call action"});
+   return json(res,200,callStatus(key,action==="heartbeat"?"status":action));
   }
   if (req.method === "GET" && pathname === "/api/usage") return json(res,200,usage(getSession(req,res),accountFor(req)?.isOwner===true));
   if (req.method === "GET" && pathname === "/api/health") return json(res, 200, {ok:true, app:"Bot.Mind", engine:"provider-fallback",configuredProviders:["gemini","groq","ollama","cpu"].filter(x=>x==="gemini"?!!process.env.GEMINI_API_KEY:x==="groq"?!!process.env.GROQ_API_KEY:x==="ollama"?!!process.env.OLLAMA_BASE_URL:!!AI_BASE_URL),tiers:["opas","opes"]});
