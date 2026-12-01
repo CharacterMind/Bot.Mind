@@ -553,7 +553,7 @@ async function startCharacterCall(){
  const status=document.createElement('p');status.className='bm-call-status';status.textContent='Calling…';
  const transcript=document.createElement('p');transcript.className='bm-call-transcript';transcript.textContent='';
  if(c.image){const img=document.createElement('img');img.src=c.image;img.alt='';img.style.cssText='width:130px;height:130px;object-fit:cover;border-radius:50%;border:3px solid #9d6fe3';overlay.append(img)}
- const mic=document.createElement('button');mic.type='button';mic.textContent='♩';mic.className='bm-call-mic';mic.setAttribute('aria-label','Mute microphone');
+ const mic=document.createElement('button');mic.type='button';mic.textContent='🎙';mic.className='bm-call-mic';mic.setAttribute('aria-label','Mute microphone');
  const typed=document.createElement('input');typed.type='text';typed.placeholder='Type here if microphone fails';typed.setAttribute('aria-label','Message during call');typed.style.cssText='width:min(340px,90vw);box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #715a88;background:#231d2b;color:white;font-size:16px';
  const sendTyped=document.createElement('button');sendTyped.type='button';sendTyped.textContent='Send typed message';sendTyped.style.cssText='background:#59417f';
  const end=document.createElement('button');end.type='button';end.textContent='☎';end.className='bm-call-end';end.setAttribute('aria-label','Hang up');
@@ -579,7 +579,7 @@ async function startCharacterCall(){
   if(!Recognition){status.textContent='Microphone speech recognition unavailable. Use the text box below.';return}
   const recognition=new Recognition();call.recognition=recognition;call.micError=false;call.stopping=false;
   recognition.lang='en-US';recognition.interimResults=false;recognition.continuous=false;
-  status.textContent='Listening';mic.textContent='♩';micLabel.textContent='Mute';
+  status.textContent='Listening';mic.textContent='🎙';micLabel.textContent='Mute';
   recognition.onresult=e=>{
    const heard=Array.from(e.results).map(r=>r[0]?.transcript||'').join(' ').trim();
    if(!heard||activeCall!==call||current!==idx||call.muted)return;
@@ -591,7 +591,7 @@ async function startCharacterCall(){
    if(activeCall!==call)return;
    if(e.error==='aborted')return;
    if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){
-    call.micError=true;call.muted=true;mic.textContent='♩';micLabel.textContent='Retry mic';
+    call.micError=true;call.muted=true;mic.textContent='🎙';micLabel.textContent='Retry mic';
     status.textContent='Microphone '+e.error+'. Allow microphone access in Chrome, then tap Retry. You can also type below.';
    }else if(e.error!=='no-speech'){status.textContent='Microphone: '+e.error+'. Reconnecting…'}
   };
@@ -641,9 +641,9 @@ async function startCharacterCall(){
   if(call.muted){
    if(call.restartTimer){clearTimeout(call.restartTimer);call.restartTimer=null}
    try{call.recognition?.abort()}catch{}
-   mic.textContent='♩';micLabel.textContent='Unmute';status.textContent='Microphone muted';
+   mic.textContent='🎙';micLabel.textContent='Unmute';status.textContent='Microphone muted';
   }else{
-   mic.textContent='♩';micLabel.textContent='Mute';status.textContent='Connecting…';scheduleListen(100);
+   mic.textContent='🎙';micLabel.textContent='Mute';status.textContent='Connecting…';scheduleListen(100);
   }
  };
  end.onclick=()=>{if(call.restartTimer)clearTimeout(call.restartTimer);endCharacterCall()};
