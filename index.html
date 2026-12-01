@@ -183,7 +183,7 @@ body.in-chat .nav{display:flex}
 #conversation #sendform,#conversation #chatControls{flex:0 0 auto;background:#111;position:relative;z-index:2}
 body.in-chat .nav{z-index:5}
 </style>
-</head>
+<style>.bm-call-overlay{position:fixed;inset:0;height:100dvh;overflow:hidden;animation:none;background:radial-gradient(ellipse at 50% 100%,#235782,#192d40 45%,#17232c 85%)}.bm-call-overlay[data-speaking=true]{background:radial-gradient(ellipse at 50% 70%,#387bb5,#203c55 45%,#17232c 85%)}.bm-call-overlay[data-speaking=true] .bm-call-avatar{box-shadow:0 0 55px #65b5ff88}.bm-call-overlay .bm-call-main{min-height:0;flex:1}.bm-call-overlay .bm-call-controls{flex-shrink:0;margin-bottom:20px}.bm-call-overlay .bm-call-extras{flex-shrink:0}.bm-call-overlay .bm-call-brand{margin-bottom:28px}@media(max-height:500px){.bm-call-overlay .bm-call-avatar{width:80px!important;height:80px!important;margin-bottom:8px}.bm-call-overlay .bm-call-brand{margin-bottom:8px}.bm-call-overlay .bm-call-control button{width:48px;height:48px}}</style></head>
 <body>
 <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
 <aside id="sidebar" class="sidebar" hidden aria-label="Navigation">
@@ -546,12 +546,12 @@ function endCharacterCall(){
  clearInterval(callTicker);callTicker=null;
  if(call.started)callQuota('end').catch(()=>{});
  try{call.recognition?.abort()}catch{}
- try{call.audio?.pause();if(call.audioUrl)URL.revokeObjectURL(call.audioUrl)}catch{}
+ try{call.abortVoice?.abort();call.source?.stop();call.audioContext?.close();call.audio?.pause();if(call.audioUrl)URL.revokeObjectURL(call.audioUrl)}catch{}
  clearTimeout(call.restartTimer);call.overlay.remove();
 }
 async function startCharacterCall(){
  if(current===null||activeCall)return;
- let allowance;try{allowance=await callQuota('start')}catch{showCallWarning('Cannot verify call allowance. Please try again.');return}
+ const AudioCtx=window.AudioContext||window.webkitAudioContext;let unlocked=null;try{if(AudioCtx){unlocked=new AudioCtx();unlocked.resume().catch(()=>{});}}catch{};let allowance;try{allowance=await callQuota('start')}catch{showCallWarning('Cannot verify call allowance. Please try again.');return}
  if(allowance.limitReached||!allowance.active){showCallWarning('Your 1-hour call allowance is used. Please wait for the 3-hour reset.');return}
  callWarningThreshold=allowance.percentage>=90?90:allowance.percentage>=75?75:allowance.percentage>=50?50:allowance.percentage>=25?25:0;
  endCharacterCall();
@@ -577,7 +577,7 @@ async function startCharacterCall(){
  const typedDetails=document.createElement('details');typedDetails.className='bm-call-typed';const typedSummary=document.createElement('summary');typedSummary.textContent='Keyboard';typedDetails.append(typedSummary,typed,sendTyped);
  overlay.append(main,controls,extras);document.body.append(overlay);
  const meter=document.createElement('div');meter.id='bmCallMeter';meter.innerHTML='<strong></strong><div class="bm-call-track"><div class="bm-call-fill"></div></div><small></small>';extras.append(meter,typedDetails);
- const call={overlay,recognition:null,started:true,muted:false,busy:false,speaking:false,stopping:false,restartTimer:null,micError:false,replyToken:0,audioContext:null,audio:null,audioUrl:null};activeCall=call;
+ const call={overlay,recognition:null,started:true,muted:false,busy:false,speaking:false,stopping:false,restartTimer:null,micError:false,replyToken:0,audioContext:unlocked,audio:null,audioUrl:null,source:null,abortVoice:null};activeCall=call;
  const cue=kind=>{}; // Silent: no browser-generated call tones or microphone TTS.
  const connected=()=>activeCall===call&&!call.muted&&!call.busy&&!call.speaking;
  const scheduleListen=(delay=500)=>{
@@ -615,17 +615,15 @@ async function startCharacterCall(){
  };
  const speak=async text=>{
   if(activeCall!==call)return;
-  call.speaking=true;status.textContent='AI thinking';
+  call.speaking=true;status.textContent='AI thinking';call.abortVoice=new AbortController();
   try{
-   const clean=text.replace(/\*[^*]+\*/g,'').trim()||text;const response=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:clean.slice(0,700)})});
+   const clean=text.replace(/\*[^*]+\*/g,'').trim()||text;const response=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},signal:call.abortVoice.signal,body:JSON.stringify({text:clean.slice(0,700)})});
    if(!response.ok){const detail=await response.json().catch(()=>({}));throw Error(detail.error||'Voice unavailable')}
    const blob=await response.blob();if(activeCall!==call)return;if(!blob.size)throw Error('Empty audio');
-   const url=URL.createObjectURL(blob);call.audioUrl=url;
-   const audio=new Audio(url);call.audio=audio;status.textContent='';interrupt.style.display='block';
-   await new Promise((resolve,reject)=>{audio.onended=resolve;audio.onerror=()=>reject(Error('Audio playback failed'));audio.play().catch(reject)});
+   const ctx=call.audioContext;if(!ctx)throw Error('Audio context unavailable');const buffer=await ctx.decodeAudioData(await blob.arrayBuffer());if(activeCall!==call)return;await ctx.resume();if(activeCall!==call)return;const source=ctx.createBufferSource();source.buffer=buffer;source.connect(ctx.destination);call.source=source;status.textContent='';overlay.dataset.speaking='true';interrupt.style.display='block';await new Promise(resolve=>{source.onended=resolve;source.start()});
   }catch(error){console.warn('Call audio unavailable:',error.message);if(activeCall===call){status.textContent='Voice unavailable';showCallWarning('Character audio failed. No generic voice will be played.');}}
   finally{
-   if(call.audioUrl){URL.revokeObjectURL(call.audioUrl);call.audioUrl=null}call.audio=null;
+   if(call.audioUrl){URL.revokeObjectURL(call.audioUrl);call.audioUrl=null}call.audio=null;call.source=null;overlay.dataset.speaking='false';
    if(activeCall!==call)return;
    call.speaking=false;call.busy=false;interrupt.style.display='none';
    if(!call.muted)scheduleListen(650);
@@ -649,7 +647,7 @@ async function startCharacterCall(){
    else if(++attempts>90){clearInterval(check);call.busy=false;status.textContent='Response timed out. Try again.';scheduleListen()}
   },1000);
  };
- interrupt.onclick=()=>{if(activeCall!==call||!call.speaking)return;try{call.audio?.pause();call.audio?.dispatchEvent(new Event('ended'))}catch{}};
+ interrupt.onclick=()=>{if(activeCall!==call||!call.speaking)return;try{call.source?.stop();call.audio?.pause();call.audio?.dispatchEvent(new Event('ended'))}catch{}};
  sendTyped.onclick=()=>{const msg=typed.value.trim();if(!msg)return;typed.value='';sendCallMessage(msg)};
  typed.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();sendTyped.click()}};
  mic.onclick=()=>{
@@ -665,7 +663,7 @@ async function startCharacterCall(){
  };
  end.onclick=()=>{if(call.restartTimer)clearTimeout(call.restartTimer);endCharacterCall()};
  updateCallMeter(allowance);
- callTicker=setInterval(async()=>{if(activeCall!==call)return;try{updateCallMeter(await callQuota('heartbeat'))}catch{if(!call.busy)status.textContent='Call allowance connection interrupted'}},1000);
+ callTicker=setInterval(async()=>{if(activeCall!==call)return;try{updateCallMeter(await callQuota('heartbeat'))}catch{if(!call.busy)status.textContent='Call allowance connection interrupted'}},15000);
  status.textContent='Calling…';setTimeout(()=>{if(activeCall!==call)return;status.textContent='Connecting…';cue('connected');scheduleListen(100)},650);
 }
 function openCharacterDetails(){
