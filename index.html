@@ -1030,24 +1030,30 @@ function updateTokenBanner(u){
  const banner=$('bmUsageBanner');if(!banner)return;
  const weekly=Number.isFinite(u.weeklyPercentage)?Math.min(100,Math.max(0,u.weeklyPercentage)):null;
  const session=u.plan?.startsWith('Owner')?null:Number.isFinite(u.percentage)?Math.min(100,Math.max(0,u.percentage)):null;
- let type=null,pct=0,stage=0;
- if(weekly!==null&&weekly>=25){type='weekly';pct=weekly;stage=weekly>=75?75:weekly>=50?50:25}
- else if(session!==null&&session>=75){type='session';pct=session;stage=75}
- if(!type){banner.hidden=true;activeBannerType='';return}
- const prior=type==='weekly'?weeklyBannerStage:sessionBannerStage;
- if(type==='weekly')weeklyBannerStage=Math.max(prior,stage);else sessionBannerStage=Math.max(prior,stage);
- const persistent=pct>=75;
- if(!persistent&&prior>=stage&&banner.hidden)return;
+ // Session warnings begin at 90%. Weekly warnings begin at 25% and 50%,
+ // then remain visible with a live percentage from 75% onward.
+ const weeklyStage=weekly===null?0:weekly>=75?75:weekly>=50?50:weekly>=25?25:0;
+ const sessionActive=session!==null&&session>=90;
+ let type=null,pct=0,temporary=false;
+ if(sessionActive){type='session';pct=session}
+ else if(weeklyStage>=75){type='weekly';pct=weekly}
+ else if(weeklyStage>weeklyBannerStage){type='weekly';pct=weekly;temporary=true}
+ weeklyBannerStage=Math.max(weeklyBannerStage,weeklyStage);
+ if(!type){
+  if(activeBannerType!=='weekly-temporary'){banner.hidden=true;activeBannerType=''}
+  return;
+ }
  const label=type==='weekly'?'weekly':'session';
- const heading=pct>=100?'You have reached your '+label+' limit.':pct>=75?"You've reached "+Math.floor(pct)+"% of your "+label+" limit.":"You're approaching your "+label+" limit ("+Math.floor(pct)+"%).";
- banner.innerHTML='';
+ const heading=pct>=100?"You've reached 100% of your "+label+" limit.":temporary?"You're approaching your weekly limit ("+Math.floor(pct)+"%).":"You've reached "+Math.floor(pct)+"% of your "+label+" limit.";
+ banner.replaceChildren();
  const strong=document.createElement('strong');strong.textContent=heading;banner.append(strong);
  const track=document.createElement('div');track.className='bm-usage-mini';
  const fill=document.createElement('div');fill.style.width=pct+'%';track.append(fill);banner.append(track);
- banner.hidden=false;activeBannerType=type;
+ banner.hidden=false;activeBannerType=temporary?'weekly-temporary':type;
  clearTimeout(bannerTimer);
- if(!persistent)bannerTimer=setTimeout(()=>{banner.hidden=true},4500);
+ if(temporary)bannerTimer=setTimeout(()=>{banner.hidden=true;activeBannerType=''},4500);
 }
+
 let latestUsage=null;
 function displayUsage(u){
  latestUsage=u;
