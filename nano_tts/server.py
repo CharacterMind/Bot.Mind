@@ -8,11 +8,8 @@ import os
 import threading
 from pathlib import Path
 
-import torch
-import torchaudio
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import Response
-from chatterbox.tts_turbo import ChatterboxTurboTTS
 
 app = FastAPI(title="Bot.Mind Chatterbox Nano")
 model = None
@@ -34,6 +31,7 @@ def health():
 @app.post("/reference")
 async def set_reference(file: UploadFile = File(...), x_api_key: str | None = Header(default=None)):
     authorize(x_api_key)
+    import torch
     data = await file.read()
     if not data or len(data) > 15 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Provide a WAV file smaller than 15 MB")
@@ -74,6 +72,9 @@ def synthesize(text: str = Form(...), x_api_key: str | None = Header(default=Non
         raise HTTPException(status_code=409, detail="Upload voice reference first")
     if not text.strip() or len(text) > 700:
         raise HTTPException(status_code=400, detail="Text must be 1-700 characters")
+    import torch
+    import torchaudio
+    from chatterbox.tts_turbo import ChatterboxTurboTTS
     with lock:
         if model is None:
             kwargs = {"device": "cpu"}
