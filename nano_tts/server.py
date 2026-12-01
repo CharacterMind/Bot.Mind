@@ -1,5 +1,7 @@
 """CPU-only Chatterbox Nano voice API. Requires adequate RAM and a voice reference."""
 import io
+import hmac
+import tempfile
 import os
 import threading
 from pathlib import Path
@@ -17,7 +19,7 @@ reference_path = Path(os.environ.get("NANO_REFERENCE_WAV", "/tmp/poppy_reference
 api_key = os.environ.get("NANO_API_KEY", "")
 
 def authorize(key: str | None):
-    if not api_key or key != api_key:
+    if not api_key or not hmac.compare_digest(key or '', api_key):
         raise HTTPException(status_code=401, detail="Missing or invalid API key")
 
 @app.get("/health")
@@ -31,7 +33,22 @@ async def set_reference(file: UploadFile = File(...), x_api_key: str | None = He
     if not data or len(data) > 15 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Provide a WAV file smaller than 15 MB")
     reference_path.parent.mkdir(parents=True, exist_ok=True)
-    reference_path.write_bytes(data)
+    try:
+        audio, rate = torchaudio.load(io.BytesIO(data))
+        if audio.numel() == 0 or rate <= 0:
+            raise ValueError("Empty recording")
+        audio = audio.mean(dim=0, keepdim=True)
+        audio = audio[:, :rate * 15]
+        with lock:
+            with tempfile.NamedTemporaryFile(dir=reference_path.parent, suffix=".wav", delete=False) as tmp:
+                temp_path = Path(tmp.name)
+            try:
+                torchaudio.save(str(temp_path), audio, rate, format="wav")
+                temp_path.replace(reference_path)
+            finally:
+                temp_path.unlink(missing_ok=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid or unreadable WAV recording") from exc
     return {"reference_ready": True}
 
 @app.post("/synthesize")
