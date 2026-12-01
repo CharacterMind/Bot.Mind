@@ -551,6 +551,7 @@ async function startCharacterCall(){
  const title=document.createElement('h2');title.textContent=c.name;
  const subtitle=document.createElement('p');subtitle.className='bm-call-brand';subtitle.textContent='Bot.Mind · Voice call';
  const status=document.createElement('p');status.className='bm-call-status';status.textContent='Calling…';
+ const interrupt=document.createElement('button');interrupt.type='button';interrupt.textContent='Tap to interrupt';interrupt.style.cssText='display:none;margin:18px auto 0;background:#fff;color:#1b2633;border-radius:30px;padding:12px 24px;font-size:15px;border:0';
  const transcript=document.createElement('p');transcript.className='bm-call-transcript';transcript.textContent='';
  if(c.image){const img=document.createElement('img');img.src=c.image;img.alt='';img.style.cssText='width:130px;height:130px;object-fit:cover;border-radius:50%;border:3px solid #9d6fe3';overlay.append(img)}
  const mic=document.createElement('button');mic.type='button';mic.textContent='🎙';mic.className='bm-call-mic';mic.setAttribute('aria-label','Mute microphone');
@@ -559,7 +560,7 @@ async function startCharacterCall(){
  const end=document.createElement('button');end.type='button';end.textContent='☎';end.className='bm-call-end';end.setAttribute('aria-label','Hang up');
  const main=document.createElement('div');main.className='bm-call-main';
  const avatar=overlay.querySelector('img');if(avatar){avatar.className='bm-call-avatar';main.append(avatar)}
- main.append(title,subtitle,status,transcript);
+ main.append(title,subtitle,status,interrupt,transcript);
  const controls=document.createElement('div');controls.className='bm-call-controls';
  const micControl=document.createElement('div');micControl.className='bm-call-control';const micLabel=document.createElement('span');micLabel.textContent='Mute';micControl.append(mic,micLabel);
  const endControl=document.createElement('div');endControl.className='bm-call-control';const endLabel=document.createElement('span');endLabel.textContent='Hang up';endControl.append(end,endLabel);controls.append(micControl,endControl);
@@ -567,7 +568,8 @@ async function startCharacterCall(){
  const typedDetails=document.createElement('details');typedDetails.className='bm-call-typed';const typedSummary=document.createElement('summary');typedSummary.textContent='Having microphone trouble? Type instead';typedDetails.append(typedSummary,typed,sendTyped);
  overlay.append(main,controls,extras);document.body.append(overlay);
  const meter=document.createElement('div');meter.id='bmCallMeter';meter.innerHTML='<strong></strong><div class="bm-call-track"><div class="bm-call-fill"></div></div><small></small>';extras.append(meter,typedDetails);
- const call={overlay,recognition:null,started:true,muted:false,busy:false,speaking:false,stopping:false,restartTimer:null,micError:false};activeCall=call;
+ const call={overlay,recognition:null,started:true,muted:false,busy:false,speaking:false,stopping:false,restartTimer:null,micError:false,replyToken:0,audioContext:null};activeCall=call;
+ const cue=kind=>{try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const ctx=call.audioContext||(call.audioContext=new AC());if(ctx.state==='suspended')ctx.resume().catch(()=>{});const now=ctx.currentTime;const tones=kind==='connected'?[{f:660,t:0},{f:880,t:.13}]:[{f:880,t:0},{f:587,t:.13}];for(const tone of tones){const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.value=tone.f;gain.gain.setValueAtTime(.0001,now+tone.t);gain.gain.exponentialRampToValueAtTime(.085,now+tone.t+.012);gain.gain.exponentialRampToValueAtTime(.0001,now+tone.t+.115);osc.connect(gain);gain.connect(ctx.destination);osc.start(now+tone.t);osc.stop(now+tone.t+.13)}}catch{}};
  const connected=()=>activeCall===call&&!call.muted&&!call.busy&&!call.speaking;
  const scheduleListen=(delay=500)=>{
   if(!connected()||call.restartTimer)return;
@@ -610,9 +612,9 @@ async function startCharacterCall(){
   const utterance=new SpeechSynthesisUtterance(text);
   utterance.lang='en-US';utterance.rate=1.02;utterance.pitch=1.22;
   const voices=speechSynthesis.getVoices();utterance.voice=voices.find(v=>/female|samantha|zira|google us english/i.test(v.name)&&v.lang.startsWith('en'))||voices.find(v=>v.lang.startsWith('en'))||null;
-  status.textContent=c.name+' is speaking…';
-  const finished=()=>{if(activeCall!==call)return;call.speaking=false;call.busy=false;if(!call.muted){status.textContent='Connected · Listening…';scheduleListen(500)}};
-  utterance.onend=finished;utterance.onerror=finished;
+  status.textContent=c.name+' speaking';interrupt.style.display='block';
+  let done=false;const finished=()=>{if(done||activeCall!==call)return;done=true;interrupt.style.display='none';call.speaking=false;call.busy=false;cue('finished');if(!call.muted){status.textContent='Listening';scheduleListen(500)}else status.textContent='Microphone muted'};
+  call.finishSpeech=finished;utterance.onend=finished;utterance.onerror=finished;
   try{speechSynthesis.speak(utterance)}catch{finished()}
  };
  const sendCallMessage=heard=>{
@@ -620,7 +622,7 @@ async function startCharacterCall(){
   call.busy=true;
   if(call.restartTimer){clearTimeout(call.restartTimer);call.restartTimer=null}
   if(call.recognition){call.stopping=true;try{call.recognition.abort()}catch{}}
-  transcript.textContent='You: '+heard;status.textContent='Waiting for '+c.name+'…';
+  transcript.textContent='You: '+heard;status.textContent='AI thinking';
   const before=(history[idx]||[]).length;
   $('message').value=heard;$('sendform').requestSubmit();
   let attempts=0;
@@ -633,6 +635,7 @@ async function startCharacterCall(){
    else if(++attempts>90){clearInterval(check);call.busy=false;status.textContent='Response timed out. Try again.';scheduleListen()}
   },1000);
  };
+ interrupt.onclick=()=>{if(activeCall!==call||!call.speaking)return;try{speechSynthesis.cancel()}catch{};call.finishSpeech?.()};
  sendTyped.onclick=()=>{const msg=typed.value.trim();if(!msg)return;typed.value='';sendCallMessage(msg)};
  typed.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();sendTyped.click()}};
  mic.onclick=()=>{
@@ -649,7 +652,7 @@ async function startCharacterCall(){
  end.onclick=()=>{if(call.restartTimer)clearTimeout(call.restartTimer);endCharacterCall()};
  updateCallMeter(allowance);
  callTicker=setInterval(async()=>{if(activeCall!==call)return;try{updateCallMeter(await callQuota('heartbeat'))}catch{if(!call.busy)status.textContent='Call allowance connection interrupted'}},1000);
- scheduleListen(650);
+ status.textContent='Calling…';setTimeout(()=>{if(activeCall!==call)return;status.textContent='Connecting…';cue('connected');scheduleListen(100)},650);
 }
 function openCharacterDetails(){
  if(current===null)return;
