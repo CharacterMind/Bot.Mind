@@ -147,6 +147,32 @@ body.in-chat #profileButton{display:none!important}
 #conversation #sendform{display:flex;align-items:center;gap:8px;margin-right:0;width:100%}#conversation #sendform input{min-width:0;flex:1}#conversation{position:relative}#chatCallButton.bm-inline-call{position:static;flex:0 0 54px;margin:0;width:54px;height:54px;border:1px solid #444;border-radius:50%;background:#232127;color:#f3effb;display:flex;align-items:center;justify-content:center;cursor:pointer}#chatCallButton.bm-inline-call:active{background:#48365b}@media(max-width:400px){#chatCallButton.bm-inline-call{flex-basis:46px;width:46px;height:46px}#conversation #sendform .send-arrow{flex-basis:46px;width:46px;height:46px}}
 #bmCallMeter{width:min(340px,90vw);text-align:center;display:grid;gap:8px}#bmCallMeter strong{font-size:16px}#bmCallMeter small{color:#b8a9c8}.bm-call-track{height:9px;background:#34303d;border-radius:20px;overflow:hidden}.bm-call-fill{height:100%;width:0;background:#a16af3;transition:width .3s}#bmCallWarning{position:fixed;z-index:999;left:50%;top:20px;transform:translateX(-50%);width:min(440px,90vw);padding:15px;background:#3b294b;color:#fff;border:1px solid #b584e8;border-radius:14px;box-shadow:0 5px 20px #0009;text-align:center}#bmCallWarning[hidden]{display:none}
 #bmUsageBanner{margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:#34263f;border:1px solid #8862b0;color:#e9d8ff;font-size:13px;line-height:1.45}#bmUsageBanner[hidden]{display:none}#bmUsageBanner strong{font-size:14px}#bmUsageBanner .bm-usage-mini{height:5px;border-radius:10px;background:#554260;overflow:hidden;margin-top:8px}#bmUsageBanner .bm-usage-mini>div{height:100%;background:#b787ec;transition:width .3s}
+
+/* Minimal mobile calling screen, based on the supplied layout reference. */
+.bm-call-overlay{position:fixed;inset:0;z-index:500;background:radial-gradient(ellipse at 50% 110%,#124c77 0%,#19354c 30%,#182936 66%,#17232c 100%);color:#f9fafb;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:0;padding:0 20px env(safe-area-inset-bottom,0px);box-sizing:border-box;overflow-y:auto;font-family:system-ui,-apple-system,Roboto,sans-serif}
+.bm-call-overlay .bm-call-main{width:100%;flex:1;min-height:430px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+.bm-call-overlay .bm-call-avatar{width:136px!important;height:136px!important;border-radius:50%!important;border:0!important;object-fit:cover;margin-bottom:22px}
+.bm-call-overlay h2{font-size:24px;font-weight:500;line-height:1.3;text-align:center;margin:0 0 6px}
+.bm-call-overlay .bm-call-brand{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#aab8c7;margin:0 0 48px}
+.bm-call-overlay .bm-call-status{font-size:17px;line-height:1.5;min-height:28px;color:#f7f9fc;margin:0;text-align:center}
+.bm-call-overlay .bm-call-transcript{font-size:12px;max-width:340px;min-height:28px;max-height:60px;overflow:auto;opacity:.75;margin:12px 0 0;text-align:center}
+.bm-call-overlay .bm-call-controls{display:flex;justify-content:center;align-items:flex-start;gap:40px;margin:0 auto 10px}
+.bm-call-overlay .bm-call-control{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:84px}
+.bm-call-overlay .bm-call-control button{width:68px;height:68px;padding:0;display:grid;place-items:center;border-radius:50%;font-size:29px;border:0;cursor:pointer}
+.bm-call-overlay .bm-call-mic{background:#252c32;color:white}
+.bm-call-overlay .bm-call-end{background:#fff;color:#c72b61}
+.bm-call-overlay .bm-call-control span{font-size:14px;color:#d7e0e9}
+.bm-call-overlay .bm-call-extras{display:flex;flex-direction:column;align-items:center;gap:9px;width:100%;max-width:360px;margin:10px 0 24px}
+.bm-call-overlay #bmCallMeter{width:min(300px,85vw);opacity:.65;gap:4px;font-size:11px}
+.bm-call-overlay #bmCallMeter strong{font-size:12px;font-weight:400}
+.bm-call-overlay #bmCallMeter small{font-size:10px}
+.bm-call-overlay .bm-call-track{height:3px}
+.bm-call-overlay .bm-call-typed{width:100%;max-width:320px}
+.bm-call-overlay .bm-call-typed summary{font-size:12px;color:#aebecb;cursor:pointer;text-align:center}
+.bm-call-overlay .bm-call-typed input{margin:9px 0 5px}
+.bm-call-overlay .bm-call-typed button{font-size:13px;padding:9px 16px;background:#304b65;border-radius:12px}
+@media(min-height:760px){.bm-call-overlay .bm-call-main{min-height:500px}}
+
 </style>
 </head>
 <body>
@@ -523,16 +549,24 @@ async function startCharacterCall(){
  const idx=current,c=characters[idx];
  const overlay=document.createElement('div');overlay.className='bm-call-overlay';
  const title=document.createElement('h2');title.textContent=c.name;
- const subtitle=document.createElement('p');subtitle.textContent='Voice call · Browser voice (Chatterbox unavailable)';
- const status=document.createElement('p');status.textContent='Calling '+c.name+'…';
- const transcript=document.createElement('p');transcript.style.cssText='max-width:340px;text-align:center;color:#c9bed7;min-height:60px';transcript.textContent='Connecting microphone…';
+ const subtitle=document.createElement('p');subtitle.className='bm-call-brand';subtitle.textContent='Bot.Mind · Voice call';
+ const status=document.createElement('p');status.className='bm-call-status';status.textContent='Calling…';
+ const transcript=document.createElement('p');transcript.className='bm-call-transcript';transcript.textContent='';
  if(c.image){const img=document.createElement('img');img.src=c.image;img.alt='';img.style.cssText='width:130px;height:130px;object-fit:cover;border-radius:50%;border:3px solid #9d6fe3';overlay.append(img)}
- const mic=document.createElement('button');mic.type='button';mic.textContent='🎙 Mute';mic.className='bm-call-mic';
+ const mic=document.createElement('button');mic.type='button';mic.textContent='♩';mic.className='bm-call-mic';mic.setAttribute('aria-label','Mute microphone');
  const typed=document.createElement('input');typed.type='text';typed.placeholder='Type here if microphone fails';typed.setAttribute('aria-label','Message during call');typed.style.cssText='width:min(340px,90vw);box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #715a88;background:#231d2b;color:white;font-size:16px';
  const sendTyped=document.createElement('button');sendTyped.type='button';sendTyped.textContent='Send typed message';sendTyped.style.cssText='background:#59417f';
- const end=document.createElement('button');end.type='button';end.textContent='☎ End call';end.className='bm-call-end';
- overlay.append(title,subtitle,status,transcript,mic,typed,sendTyped,end);document.body.append(overlay);
- const meter=document.createElement('div');meter.id='bmCallMeter';meter.innerHTML='<strong></strong><div class="bm-call-track"><div class="bm-call-fill"></div></div><small></small>';overlay.insertBefore(meter,mic);
+ const end=document.createElement('button');end.type='button';end.textContent='☎';end.className='bm-call-end';end.setAttribute('aria-label','Hang up');
+ const main=document.createElement('div');main.className='bm-call-main';
+ const avatar=overlay.querySelector('img');if(avatar){avatar.className='bm-call-avatar';main.append(avatar)}
+ main.append(title,subtitle,status,transcript);
+ const controls=document.createElement('div');controls.className='bm-call-controls';
+ const micControl=document.createElement('div');micControl.className='bm-call-control';const micLabel=document.createElement('span');micLabel.textContent='Mute';micControl.append(mic,micLabel);
+ const endControl=document.createElement('div');endControl.className='bm-call-control';const endLabel=document.createElement('span');endLabel.textContent='Hang up';endControl.append(end,endLabel);controls.append(micControl,endControl);
+ const extras=document.createElement('div');extras.className='bm-call-extras';
+ const typedDetails=document.createElement('details');typedDetails.className='bm-call-typed';const typedSummary=document.createElement('summary');typedSummary.textContent='Having microphone trouble? Type instead';typedDetails.append(typedSummary,typed,sendTyped);
+ overlay.append(main,controls,extras);document.body.append(overlay);
+ const meter=document.createElement('div');meter.id='bmCallMeter';meter.innerHTML='<strong></strong><div class="bm-call-track"><div class="bm-call-fill"></div></div><small></small>';extras.append(meter,typedDetails);
  const call={overlay,recognition:null,started:true,muted:false,busy:false,speaking:false,stopping:false,restartTimer:null,micError:false};activeCall=call;
  const connected=()=>activeCall===call&&!call.muted&&!call.busy&&!call.speaking;
  const scheduleListen=(delay=500)=>{
@@ -545,7 +579,7 @@ async function startCharacterCall(){
   if(!Recognition){status.textContent='Microphone speech recognition unavailable. Use the text box below.';return}
   const recognition=new Recognition();call.recognition=recognition;call.micError=false;call.stopping=false;
   recognition.lang='en-US';recognition.interimResults=false;recognition.continuous=false;
-  status.textContent='Connected · Listening…';mic.textContent='🎙 Mute';
+  status.textContent='Listening';mic.textContent='♩';micLabel.textContent='Mute';
   recognition.onresult=e=>{
    const heard=Array.from(e.results).map(r=>r[0]?.transcript||'').join(' ').trim();
    if(!heard||activeCall!==call||current!==idx||call.muted)return;
@@ -557,7 +591,7 @@ async function startCharacterCall(){
    if(activeCall!==call)return;
    if(e.error==='aborted')return;
    if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){
-    call.micError=true;call.muted=true;mic.textContent='🎙 Retry microphone';
+    call.micError=true;call.muted=true;mic.textContent='♩';micLabel.textContent='Retry mic';
     status.textContent='Microphone '+e.error+'. Allow microphone access in Chrome, then tap Retry. You can also type below.';
    }else if(e.error!=='no-speech'){status.textContent='Microphone: '+e.error+'. Reconnecting…'}
   };
@@ -607,9 +641,9 @@ async function startCharacterCall(){
   if(call.muted){
    if(call.restartTimer){clearTimeout(call.restartTimer);call.restartTimer=null}
    try{call.recognition?.abort()}catch{}
-   mic.textContent='🎙 Unmute';status.textContent='Microphone muted';
+   mic.textContent='♩';micLabel.textContent='Unmute';status.textContent='Microphone muted';
   }else{
-   mic.textContent='🎙 Mute';status.textContent='Connecting microphone…';scheduleListen(100);
+   mic.textContent='♩';micLabel.textContent='Mute';status.textContent='Connecting…';scheduleListen(100);
   }
  };
  end.onclick=()=>{if(call.restartTimer)clearTimeout(call.restartTimer);endCharacterCall()};
