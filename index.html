@@ -537,7 +537,6 @@ function endCharacterCall(){
  clearInterval(callTicker);callTicker=null;
  if(call.started)callQuota('end').catch(()=>{});
  try{call.recognition?.abort()}catch{}
- if('speechSynthesis'in window)speechSynthesis.cancel();
  call.overlay.remove();
 }
 async function startCharacterCall(){
@@ -569,29 +568,7 @@ async function startCharacterCall(){
  overlay.append(main,controls,extras);document.body.append(overlay);
  const meter=document.createElement('div');meter.id='bmCallMeter';meter.innerHTML='<strong></strong><div class="bm-call-track"><div class="bm-call-fill"></div></div><small></small>';extras.append(meter,typedDetails);
  const call={overlay,recognition:null,started:true,muted:false,busy:false,speaking:false,stopping:false,restartTimer:null,micError:false,replyToken:0,audioContext:null};activeCall=call;
- const cue=kind=>{
-  try{
-   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-   const ctx=call.audioContext||(call.audioContext=new AC());
-   if(ctx.state==='suspended')ctx.resume().catch(()=>{});
-   const patterns={
-    connected:[{f:523,t:0,d:.11},{f:659,t:.12,d:.11},{f:784,t:.24,d:.19}],
-    thinking:[{f:440,t:0,d:.085},{f:554,t:.10,d:.12}],
-    finished:[{f:784,t:0,d:.11},{f:659,t:.13,d:.11},{f:523,t:.26,d:.18}],
-    interrupt:[{f:740,t:0,d:.07},{f:440,t:.09,d:.1}]
-   };
-   const notes=patterns[kind]||patterns.finished,now=ctx.currentTime;
-   for(const note of notes){
-    const osc=ctx.createOscillator(),gain=ctx.createGain();
-    osc.type='sine';osc.frequency.setValueAtTime(note.f,now+note.t);
-    gain.gain.setValueAtTime(.0001,now+note.t);
-    gain.gain.exponentialRampToValueAtTime(.065,now+note.t+.012);
-    gain.gain.exponentialRampToValueAtTime(.0001,now+note.t+note.d);
-    osc.connect(gain);gain.connect(ctx.destination);
-    osc.start(now+note.t);osc.stop(now+note.t+note.d+.01);
-   }
-  }catch{}
- };
+ const cue=kind=>{}; // Silent: no browser-generated call tones or microphone TTS.
  const connected=()=>activeCall===call&&!call.muted&&!call.busy&&!call.speaking;
  const scheduleListen=(delay=500)=>{
   if(!connected()||call.restartTimer)return;
@@ -653,7 +630,7 @@ async function startCharacterCall(){
    else if(++attempts>90){clearInterval(check);call.busy=false;status.textContent='Response timed out. Try again.';scheduleListen()}
   },1000);
  };
- interrupt.onclick=()=>{if(activeCall!==call||!call.speaking)return;cue('interrupt');try{speechSynthesis.cancel()}catch{};call.finishSpeech?.()};
+ interrupt.onclick=()=>{if(activeCall!==call||!call.speaking)return;cue('interrupt');call.finishSpeech?.()};
  sendTyped.onclick=()=>{const msg=typed.value.trim();if(!msg)return;typed.value='';sendCallMessage(msg)};
  typed.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();sendTyped.click()}};
  mic.onclick=()=>{
