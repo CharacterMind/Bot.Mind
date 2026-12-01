@@ -627,17 +627,13 @@ async function startCharacterCall(){
   try{recognition.start()}catch(e){call.recognition=null;status.textContent='Microphone could not start. Tap Retry microphone or type below.';call.muted=true;mic.textContent='🎙 Retry microphone'}
  };
  const speak=text=>{
+  // Microphone is input only. Never use browser speechSynthesis for character replies.
   if(activeCall!==call)return;
-  if(!('speechSynthesis'in window)){call.busy=false;status.textContent='Voice playback unavailable; microphone reconnecting';scheduleListen();return}
-  call.speaking=true;
-  speechSynthesis.cancel();
-  const utterance=new SpeechSynthesisUtterance(text);
-  utterance.lang='en-US';utterance.rate=1.02;utterance.pitch=1.22;
-  const voices=speechSynthesis.getVoices();utterance.voice=voices.find(v=>/female|samantha|zira|google us english/i.test(v.name)&&v.lang.startsWith('en'))||voices.find(v=>v.lang.startsWith('en'))||null;
-  status.textContent=c.name+' speaking';interrupt.style.display='block';
-  let done=false;const finished=()=>{if(done||activeCall!==call)return;done=true;interrupt.style.display='none';call.speaking=false;call.busy=false;cue('finished');if(!call.muted){status.textContent='Listening';scheduleListen(500)}else status.textContent='Microphone muted'};
-  call.finishSpeech=finished;utterance.onend=finished;utterance.onerror=finished;
-  try{speechSynthesis.speak(utterance)}catch{finished()}
+  call.speaking=false;call.busy=false;
+  interrupt.style.display='none';
+  cue('finished');
+  status.textContent=call.muted?'Microphone muted':'Reply shown · Listening';
+  if(!call.muted)scheduleListen(500);
  };
  const sendCallMessage=heard=>{
   if(!heard||activeCall!==call||current!==idx)return;
