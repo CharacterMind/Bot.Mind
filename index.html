@@ -589,14 +589,15 @@ async function startCharacterCall(){
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!Recognition){status.textContent='Microphone unavailable in this browser';return}
   const recognition=new Recognition();call.recognition=recognition;call.micError=false;call.stopping=false;
-  recognition.lang='en-US';recognition.interimResults=true;recognition.continuous=true;recognition.maxAlternatives=1;let pending=call.pendingSpeech||'',baseSpeech=pending,silenceTimer=null;call.pendingSpeech='';const submitHeard=()=>{clearTimeout(silenceTimer);const heard=pending.trim();if(!heard||!connected()||current!==idx)return;pending='';call.busy=true;call.stopping=true;try{recognition.abort()}catch{};sendCallMessage(heard)};
+  recognition.lang='en-US';recognition.interimResults=true;recognition.continuous=true;recognition.maxAlternatives=1;let baseSpeech=call.pendingSpeech||'',pending=baseSpeech;const submitHeard=()=>{clearTimeout(call.silenceTimer);call.silenceTimer=null;const heard=(call.pendingSpeech||'').trim();if(!heard||!connected()||current!==idx)return;call.pendingSpeech='';pending='';call.busy=true;call.stopping=true;try{call.recognition?.abort()}catch{};sendCallMessage(heard)};
   status.textContent='Listening';recognition.onstart=()=>{if(connected())status.textContent='Listening'};mic.textContent='🎙';micLabel.textContent='Mute';
   recognition.onresult=e=>{
    if(!connected()||current!==idx)return;
    pending=[baseSpeech,Array.from(e.results).map(r=>r[0]?.transcript||'').join(' ')].filter(Boolean).join(' ').trim();
    if(!pending)return;
-   clearTimeout(silenceTimer);
-   silenceTimer=setTimeout(submitHeard,3200);
+   call.pendingSpeech=pending;
+   clearTimeout(call.silenceTimer);
+   call.silenceTimer=setTimeout(submitHeard,2200);
   };
   recognition.onerror=e=>{
    if(activeCall!==call)return;
@@ -607,7 +608,7 @@ async function startCharacterCall(){
    }else if(e.error!=='no-speech'){call.muted=true;micLabel.textContent='Retry mic';status.textContent='Speech recognition failed: '+e.error}
   };
   recognition.onend=()=>{
-   clearTimeout(silenceTimer);if(pending&&connected()){call.pendingSpeech=pending;silenceTimer=setTimeout(()=>{if(call.pendingSpeech===pending&&connected()){call.pendingSpeech='';submitHeard()}},3200);}
+   // Preserve the shared silence timer across recognition restarts.
    if(call.recognition===recognition)call.recognition=null;
    if(activeCall!==call)return;
    if(connected())scheduleListen(350);
