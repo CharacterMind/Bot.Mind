@@ -1,0 +1,1 @@
+{"name":"botmind-mobile","version":"0.7.0","private":true,"type":"module","engines":{"node":">=22"},"scripts":{"start":"node server.mjs","test":"node --check server.mjs"}}
